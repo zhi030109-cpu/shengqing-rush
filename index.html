@@ -114,16 +114,18 @@ function orderRows(j){
   return [];
 }
 async function fetchPendingOrder(acc,info){
-  var tries=[{pageNum:1,pageSize:10,status:100},{pageNum:1,pageSize:10,status:'100'},{pageNum:1,pageSize:10,type:'1',status:100,sortType:4},{pageNum:1,pageSize:10}];
+  var tries=[{status:0,payType:info.payMethod,hasBatch:true},{pageNum:1,pageSize:50,status:100},{pageNum:1,pageSize:50}];
   for(var t=0;t<tries.length;t++){
     try{
       var ol=await api(acc,'GET','order/app/order/list',tries[t]);
       log(mask(acc.phone)+' 订单列表('+JSON.stringify(tries[t])+') '+JSON.stringify(ol).slice(0,400));
       var rows=orderRows(ol);if(!rows.length)continue;
-      var hit=rows.find(function(r){var n=r.productName||r.name||r.nftName||r.goodsName||r.title;var pid=r.productId||r.goodsId;return (n&&info.name&&n===info.name)||(pid!=null&&info.productId!=null&&String(pid)===String(info.productId))})||rows[0];
-      var oid=pickOrderId(hit,0);if(!oid)continue;
-      var amt=hit.totalPrice!=null?hit.totalPrice:(hit.payAmount!=null?hit.payAmount:(hit.amount!=null?hit.amount:(hit.totalAmount!=null?hit.totalAmount:null)));
-      return {orderId:oid,amount:amt!=null?Number(amt):null,row:hit};
+      var hits=rows.filter(function(r){var n=r.productName||r.name||r.nftName||r.goodsName||r.title;var pid=r.productId||r.goodsId;return (n&&info.name&&n===info.name)||(pid!=null&&info.productId!=null&&String(pid)===String(info.productId))});
+      if(!hits.length)hits=rows;
+      var ids=hits.map(function(r){return r.id}).filter(function(x){return x!=null}).slice(0,Number(info.qty||hits.length));
+      if(!ids.length)continue;
+      var amt=hits.reduce(function(a,r){var v=r.totalPrice!=null?r.totalPrice:(r.payAmount!=null?r.payAmount:r.totalAmount);return a+(v!=null?Number(v):0)},0);
+      return {orderId:ids[0],orderIds:ids,amount:amt>0?amt:null,row:hits[0]};
     }catch(e){log(mask(acc.phone)+' 查订单列表异常 '+e.message)}
   }
   return null;
@@ -153,7 +155,7 @@ async function floorPrice(acc,productId){
 async function payOrder(acc,info,payMethod){
   var mode=document.querySelector('input[name=payMode]:checked').value;
   var expect=Number(info.price)*Number(info.qty||1);var amount=(info.total!=null&&Number(info.total)>=expect*0.5)?Number(info.total):expect;info.total=amount;
-  var body={amount:amount,orderId:info.orderId,payMethod:payMethod,flagChnl:'H5',type:1,count:Number(info.qty||1)};
+  var body=(info.orderIds&&info.orderIds.length)?{orderIds:info.orderIds,payMethod:payMethod,flagChnl:'H5',type:1}:{amount:amount,orderId:info.orderId,payMethod:payMethod,flagChnl:'H5',type:1};
   if(mode==='auto')body.payPassword=$('payPassword').value;
   var j=await api(acc,'POST','pay/initiatePay',body);
   log(mask(acc.phone)+' initiatePay '+JSON.stringify(j).slice(0,400));
@@ -183,16 +185,16 @@ async function grab(acc,name,maxPrice,count,mode){mode=mode||$('grabMode').value
           j=await api(acc,'POST','order/app/order/batchSubmit',{captchaRandstr:'',captchaTicket:'',payMethod:payMethod,productId:productId,hasAuto:true,maxPrice:Number(maxPrice),count:Number(count)});
         }
         if(isOk(j)){bought+=qtyOnce;if(bought>=Number(count))done=true;log(mask(acc.phone)+' 锁单成功 已买'+bought+'/'+count+' '+JSON.stringify(j).slice(0,600));
-          var info={name:name,price:unitPrice,qty:qtyOnce,productId:productId,type:mode==='quick'?'市场捡漏·快捷下单':'市场捡漏·批量下单'};
+          var info={name:name,price:unitPrice,qty:qtyOnce,productId:productId,payMethod:payMethod,type:mode==='quick'?'市场捡漏·快捷下单':'市场捡漏·批量下单'};
           info.orderId=pickOrderId(j.data,0)||pickOrderId(j,0);
           var dAmt=j.data&&(j.data.totalPrice!=null?j.data.totalPrice:(j.data.amount!=null?j.data.amount:j.data.payAmount));
           if(dAmt!=null&&Number(dAmt)>=unitPrice*qtyOnce*0.5)info.total=Number(dAmt);
           await pushCard(acc,info,null);
-          if(!info.orderId){
-            for(var att=0;att<3&&!info.orderId;att++){
+          if(mode!=='quick'||!info.orderId){
+            for(var att=0;att<3&&!(info.orderIds&&info.orderIds.length);att++){
               if(att)await sleep(1000);
               var pend=await fetchPendingOrder(acc,info);
-              if(pend){info.orderId=pend.orderId;if(pend.amount!=null&&pend.amount>=unitPrice*qtyOnce*0.5)info.total=pend.amount}
+              if(pend){info.orderId=pend.orderId;info.orderIds=pend.orderIds;if(pend.amount!=null&&pend.amount>=unitPrice*qtyOnce*0.5)info.total=pend.amount}
             }
           }
           if(info.orderId)await payOrder(acc,info,payMethod);
