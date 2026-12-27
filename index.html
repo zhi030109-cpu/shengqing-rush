@@ -41,7 +41,8 @@ async function api(acc,method,path,params){
   return j;
 }
 function isOk(j){return j&&(j.code===200||j.status===200)}
-async function push(text,url){var spts=[$('spt1').value.trim(),$('spt2').value.trim()].filter(Boolean);var clean=text.replace(/\//g,'');for(var i=0;i<spts.length;i++){try{await fetch('https://wxpusher.zjiecode.com/api/send/message/'+spts[i]+'/'+encodeURIComponent(clean)+(url?'?url='+encodeURIComponent(url):''))}catch(e){}}}
+function wxCard(t,url){var lines=String(t).split('\n');var title=lines[0].replace(/\//g,'');var rows=lines.slice(1).map(function(l){return '<p style="margin:6px 0;color:#333">'+l.replace(/\//g,'')+'</p>'}).join('');return '<div style="border:1px solid #eee;border-radius:12px;padding:16px"><h3 style="color:#7b2d8b;margin:0 0 10px">'+title+'</h3>'+(url?'<p><a href="'+url+'" style="background:#7b2d8b;color:#fff;padding:8px 16px;border-radius:20px;text-decoration:none">查看链接</a></p>':'')+rows+(url?'<p>支付链接 <a href="'+url+'">点此支付</a></p>':'')+'<p style="color:#888">'+new Date().toLocaleString()+'</p></div>';}
+async function push(text,url){var spts=[$('spt1').value.trim(),$('spt2').value.trim()].filter(Boolean);var clean=text.replace(/\//g,'');for(var i=0;i<spts.length;i++){try{await fetch('https://wxpusher.zjiecode.com/api/send/message/'+spts[i]+'/'+encodeURIComponent(wxCard(text,url))+(url?'?url='+encodeURIComponent(url):''))}catch(e){}}}
 async function login(acc){
   if(acc._loginP)return acc._loginP;
   acc._loginP=(async function(){try{
