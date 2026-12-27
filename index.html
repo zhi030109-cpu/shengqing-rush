@@ -1,6 +1,6 @@
 <!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>无忧市场捡漏首发合成</title>
 <style>*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#f4f6fb;color:#1e2630;padding-bottom:96px}header{background:linear-gradient(135deg,#1d4ed8,#0ea5e9);color:#fff;padding:16px}header h1{margin:0;font-size:20px}header p{margin:6px 0 0;font-size:13px;opacity:.92;line-height:1.5}section{background:#fff;margin:12px;border-radius:14px;padding:14px;box-shadow:0 1px 4px rgba(20,40,90,.08)}section h2{margin:0 0 10px;font-size:16px}input,select{width:100%;padding:12px;border:1px solid #d5dbe8;border-radius:10px;font-size:16px;margin:0 0 10px;background:#fff}.row{display:flex;gap:8px}.row>*{flex:1;min-width:0}button{border:0;border-radius:10px;padding:12px 10px;font-size:15px;background:#1d4ed8;color:#fff;width:100%}button.ghost{background:#eef2fb;color:#1d4ed8}button.danger{background:#fdecec;color:#c81e1e}.card{border:1px solid #e3e8f2;border-radius:12px;padding:10px;margin:0 0 10px}.card .sub{font-size:13px;color:#5b6b82;margin-top:4px;line-height:1.6}.card .ops{display:flex;gap:8px;margin-top:8px}.card .ops button{flex:1;padding:9px}#payBox{display:none;background:#fff7e6;border:2px solid #f59e0b}#payBox a{display:block;text-align:center;background:#f59e0b;color:#fff;text-decoration:none;font-size:18px;font-weight:700;padding:16px;border-radius:12px;margin-top:10px}#log{background:#0b1220;color:#4ade80;border-radius:12px;padding:12px;font-family:ui-monospace,Menlo,monospace;font-size:12.5px;line-height:1.7;height:260px;overflow-y:auto;white-space:pre-wrap;word-break:break-all}.tip{font-size:13px;color:#5b6b82;line-height:1.7}.warn{color:#b45309}.bottombar{position:fixed;left:0;right:0;bottom:0;background:#fff;padding:12px;box-shadow:0 -2px 12px rgba(20,40,90,.14);display:flex;gap:10px}.bottombar button{flex:1;padding:16px;font-size:18px;font-weight:700;border-radius:14px}#btnStop{background:#eef2fb;color:#c81e1e}.chk{display:flex;align-items:center;gap:8px;font-size:15px;margin:0 0 10px}.chk input{width:auto;margin:0}</style></head><body>
-<header><h1>无忧市场捡漏</h1><p>账号密码登录，市场批量锁单，汇付提取链接支付或支付密码自动支付二选一。2路200毫秒连打，频繁退避2.5秒，锁单成功先微信推送。</p></header>
+<header><h1>无忧市场捡漏</h1><p>账号密码登录，市场批量锁单，汇付提取链接支付或支付密码自动支付二选一。2路200毫秒连打，锁单成功先微信推送。</p></header>
 <section><h2>第1步 账号（多账号）</h2><div id="accList"></div><input id="newPhone" inputmode="tel" placeholder="手机号"><button id="btnAddAcc">添加账号</button><p class="tip">每号填手机号和登录密码点登录，密码和token只存本机浏览器，单登录共享防互踢，token失效自动重登。</p></section>
 <section><h2>第2步 WxPusher 推送</h2><input id="spt1" placeholder="SPT 一"><input id="spt2" placeholder="SPT 二"><button id="btnTestPush" class="ghost">测试推送</button></section>
 <section><h2>第3步 市场捡漏</h2><input id="goodsName" placeholder="藏品名（精确匹配）"><div class="row"><input id="maxPrice" inputmode="decimal" placeholder="最高单价"><input id="num" inputmode="numeric" placeholder="数量" value="1"></div>
@@ -91,7 +91,7 @@ async function grab(acc,name,maxPrice,count){
           return;
         }
         var msg=j.msg||JSON.stringify(j).slice(0,150);
-        if(/频繁|too many/i.test(msg)){log(mask(acc.phone)+' 访问频繁退避2.5秒');await sleep(2500);continue}
+        if(/频繁|too many/i.test(msg)){log(mask(acc.phone)+' 访问频繁继续连打');await sleep(200);continue}
         if(j.code===401){acc.token='';await login(acc);continue}
         log(mask(acc.phone)+' 锁单失败 '+msg);
       }catch(e){log(mask(acc.phone)+' 网络错误 '+e.message)}
@@ -171,7 +171,7 @@ async function firstGrab(acc){
           if(orderId)await payOrder(acc,orderId,total,payMethod,count);else await push('无忧首发锁单成功但没捞到订单号 去App付款');
           return}
         var msg=sj.msg||JSON.stringify(sj).slice(0,150);
-        if(/频繁|too many/i.test(msg)){log(mask(acc.phone)+' 首发频繁退避2.5秒');await sleep(2500);continue}
+        if(/频繁|too many/i.test(msg)){log(mask(acc.phone)+' 首发频繁继续连打');await sleep(200);continue}
         if(sj.code===401){acc.token='';await login(acc);continue}
         if(/random|随机|过期|失效/i.test(msg))await prepare();
         log(mask(acc.phone)+' 首发失败 '+msg);
@@ -231,7 +231,7 @@ async function compGrab(acc){
           var d=sj.data||{};if(d.orderId&&d.status!==1)await payOrder(acc,d.orderId,0,payMethod,1);
           return}
         var msg=sj.msg||JSON.stringify(sj).slice(0,150);
-        if(/频繁|too many/i.test(msg)){log(mask(acc.phone)+' 合成频繁退避2.5秒');await sleep(2500);continue}
+        if(/频繁|too many/i.test(msg)){log(mask(acc.phone)+' 合成频繁继续连打');await sleep(200);continue}
         if(sj.code===401){acc.token='';await login(acc);continue}
         if(/材料不足|数量不足|不够/.test(msg)){done=true;await push('无忧合成材料不足停 '+target+' '+msg);return}
         if(/random|随机|过期|失效/i.test(msg))await prepare();
