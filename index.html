@@ -152,7 +152,7 @@ async function floorPrice(acc,productId){
 }
 async function payOrder(acc,info,payMethod){
   var mode=document.querySelector('input[name=payMode]:checked').value;
-  var amount=info.total!=null?Number(info.total):Number(info.price)*Number(info.qty||1);
+  var expect=Number(info.price)*Number(info.qty||1);var amount=(info.total!=null&&Number(info.total)>=expect*0.5)?Number(info.total):expect;info.total=amount;
   var body={amount:amount,orderId:info.orderId,payMethod:payMethod,flagChnl:'H5',type:1,count:Number(info.qty||1)};
   if(mode==='auto')body.payPassword=$('payPassword').value;
   var j=await api(acc,'POST','pay/initiatePay',body);
@@ -177,13 +177,13 @@ async function grab(acc,name,maxPrice,count){
           var info={name:name,price:Number(maxPrice),qty:Number(count),productId:productId,type:'市场捡漏'};
           info.orderId=pickOrderId(j.data,0)||pickOrderId(j,0);
           var dAmt=j.data&&(j.data.totalPrice!=null?j.data.totalPrice:(j.data.amount!=null?j.data.amount:j.data.payAmount));
-          if(dAmt!=null)info.total=Number(dAmt);
+          if(dAmt!=null&&Number(dAmt)>=Number(maxPrice)*Number(count)*0.5)info.total=Number(dAmt);
           await pushCard(acc,info,null);
           if(!info.orderId){
             for(var att=0;att<3&&!info.orderId;att++){
               if(att)await sleep(1000);
               var pend=await fetchPendingOrder(acc,info);
-              if(pend){info.orderId=pend.orderId;if(pend.amount!=null&&pend.amount>0)info.total=pend.amount}
+              if(pend){info.orderId=pend.orderId;if(pend.amount!=null&&pend.amount>=Number(maxPrice)*Number(count)*0.5)info.total=pend.amount}
             }
           }
           if(info.orderId)await payOrder(acc,info,payMethod);
