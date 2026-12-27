@@ -81,6 +81,51 @@ async function api(acc,method,path,params){
 function isOk(j){return j&&(j.code===200||j.status===200)}
 function wxCard(t,url){return wxCardHtml(t,url);}
 async function push(text,url){await wxStdPush(String(text).split('\n')[0],wxCard(text,url),url);}
+async function pushCard(acc,info,url){
+  info=info||{};var name=info.name||'藏品',price=info.price!=null?Number(info.price):null,qty=Number(info.qty||info.count||1);
+  var total=info.total!=null?Number(info.total):(price!=null?price*qty:null);
+  var title=(url?'抢购支付链接 · '+name+(total!=null?' ¥'+total.toFixed(2):''):'抢购下单成功 · '+name)+' · 无忧';
+  var lines=[title,'平台 无忧','类型 '+(info.type||'市场捡漏'),'下单账号 '+mask(acc&&acc.phone),'商品名称 '+name];
+  if(price!=null)lines.push('单价 ¥'+price.toFixed(2));
+  lines.push('数量 '+qty+' 个');
+  if(total!=null)lines.push('总价 ¥'+total.toFixed(2));
+  if(info.orderSn||info.orderId)lines.push('订单号 '+String(info.orderSn||info.orderId));
+  if(info.note)lines.push('备注 '+info.note);
+  save();await wxStdPush(title,wxCardHtml(lines.join('\n'),url),url);
+}
+function pickOrderId(o,depth){
+  if(o==null||depth>4)return null;
+  if(typeof o==='string'||typeof o==='number')return String(o).length>=6?String(o):null;
+  if(Array.isArray(o)){for(var i=0;i<o.length;i++){var r=pickOrderId(o[i],depth+1);if(r)return r}return null}
+  if(typeof o==='object'){
+    var keys=['orderId','order_id','orderSn','order_sn','orderNo','order_no','batchId','batch_id','batchSn','id','sn'];
+    for(var k=0;k<keys.length;k++){var v=o[keys[k]];if(v!=null&&v!==''&&(typeof v==='string'||typeof v==='number'))return String(v)}
+    var ks=Object.keys(o);
+    for(var m=0;m<ks.length;m++){if(/order|batch/i.test(ks[m])){var r2=pickOrderId(o[ks[m]],depth+1);if(r2)return r2}}
+    for(var n=0;n<ks.length;n++){if(o[ks[n]]&&typeof o[ks[n]]==='object'){var r3=pickOrderId(o[ks[n]],depth+1);if(r3)return r3}}
+  }
+  return null;
+}
+function orderRows(j){
+  var c=[j&&j.rows,j&&j.data&&j.data.rows,j&&j.data&&j.data.list,j&&j.data&&j.data.records,j&&j.data&&j.data.data,Array.isArray(j&&j.data)?j.data:null,j&&j.list];
+  for(var i=0;i<c.length;i++)if(Array.isArray(c[i])&&c[i].length)return c[i];
+  return [];
+}
+async function fetchPendingOrder(acc,info){
+  var tries=[{pageNum:1,pageSize:10,status:100},{pageNum:1,pageSize:10,status:'100'},{pageNum:1,pageSize:10,type:'1',status:100,sortType:4},{pageNum:1,pageSize:10}];
+  for(var t=0;t<tries.length;t++){
+    try{
+      var ol=await api(acc,'GET','order/app/order/list',tries[t]);
+      log(mask(acc.phone)+' 订单列表('+JSON.stringify(tries[t])+') '+JSON.stringify(ol).slice(0,400));
+      var rows=orderRows(ol);if(!rows.length)continue;
+      var hit=rows.find(function(r){var n=r.productName||r.name||r.nftName||r.goodsName||r.title;var pid=r.productId||r.goodsId;return (n&&info.name&&n===info.name)||(pid!=null&&info.productId!=null&&String(pid)===String(info.productId))})||rows[0];
+      var oid=pickOrderId(hit,0);if(!oid)continue;
+      var amt=hit.totalPrice!=null?hit.totalPrice:(hit.payAmount!=null?hit.payAmount:(hit.amount!=null?hit.amount:(hit.totalAmount!=null?hit.totalAmount:null)));
+      return {orderId:oid,amount:amt!=null?Number(amt):null,row:hit};
+    }catch(e){log(mask(acc.phone)+' 查订单列表异常 '+e.message)}
+  }
+  return null;
+}
 async function login(acc){
   if(acc._loginP)return acc._loginP;
   acc._loginP=(async function(){try{
@@ -103,16 +148,18 @@ async function floorPrice(acc,productId){
   var rows=j.rows||(j.data&&(j.data.rows||j.data.list))||[];var prices=rows.map(function(x){return Number(x.price||x.salePrice)}).filter(function(x){return x>0});
   return prices.length?Math.min.apply(null,prices):null;
 }
-async function payOrder(acc,orderId,amount,payMethod,count){
+async function payOrder(acc,info,payMethod){
   var mode=document.querySelector('input[name=payMode]:checked').value;
-  var body={amount:Number(amount),orderId:orderId,payMethod:payMethod,flagChnl:'H5',type:1,count:count};
+  var amount=info.total!=null?Number(info.total):Number(info.price)*Number(info.qty||1);
+  var body={amount:amount,orderId:info.orderId,payMethod:payMethod,flagChnl:'H5',type:1,count:Number(info.qty||1)};
   if(mode==='auto')body.payPassword=$('payPassword').value;
   var j=await api(acc,'POST','pay/initiatePay',body);
-  log(mask(acc.phone)+' initiatePay '+JSON.stringify(j).slice(0,300));
-  var url=j.data&&(j.data.url||j.data.payUrl||j.data.redirectUrl);
-  if(url){$('payBox').style.display='block';$('payText').textContent='订单 '+orderId+' 金额 '+amount;$('payLink').href=url;await push('无忧汇付支付链接 订单'+orderId+' 金额'+amount,url)}
-  else if(isOk(j))await push('无忧支付已提交 订单'+orderId+' 金额'+amount+' 去App核对');
-  else await push('无忧支付失败 订单'+orderId+' '+(j.msg||''));
+  log(mask(acc.phone)+' initiatePay '+JSON.stringify(j).slice(0,400));
+  var d=j.data||{};
+  var url=(typeof d==='string'&&/^https?:/.test(d))?d:(d.url||d.payUrl||d.redirectUrl||d.jumpUrl||(d.pay&&(d.pay.pay_url||d.pay.url))||j.url);
+  if(url){$('payBox').style.display='block';$('payText').textContent='订单 '+info.orderId+' 金额 '+amount;$('payLink').href=url;await pushCard(acc,info,url)}
+  else if(isOk(j)){info.note='支付已提交 去App核对';await pushCard(acc,info,null)}
+  else{info.note='支付失败 '+(j.msg||'');await pushCard(acc,info,null)}
 }
 async function grab(acc,name,maxPrice,count){
   if(!acc.token)await login(acc);if(!acc.token)return;
@@ -124,11 +171,21 @@ async function grab(acc,name,maxPrice,count){
     while(state.running&&!done){
       try{
         var j=await api(acc,'POST','order/app/order/batchSubmit',{captchaRandstr:'',captchaTicket:'',payMethod:payMethod,productId:productId,hasAuto:true,maxPrice:Number(maxPrice),count:Number(count)});
-        if(isOk(j)){done=true;log(mask(acc.phone)+' 锁单成功 '+JSON.stringify(j).slice(0,300));await push('无忧锁单成功 '+name+' 支付马上跟上');
-          var d=j.data||{};var orderId=d.orderId||d.id||d.order_id;
-          if(!orderId){var ol=await api(acc,'GET','order/app/order/list',{pageNum:1,pageSize:5,status:100});log('订单列表 '+JSON.stringify(ol).slice(0,300));var rows=ol.rows||(ol.data&&(ol.data.rows||ol.data.list))||[];if(rows[0])orderId=rows[0].id||rows[0].orderId}
-          if(orderId)await payOrder(acc,orderId,Number(maxPrice)*Number(count),payMethod,count);
-          else await push('无忧锁单成功但没捞到订单号 去App订单付款');
+        if(isOk(j)){done=true;log(mask(acc.phone)+' 锁单成功 '+JSON.stringify(j).slice(0,600));
+          var info={name:name,price:Number(maxPrice),qty:Number(count),productId:productId,type:'市场捡漏'};
+          info.orderId=pickOrderId(j.data,0)||pickOrderId(j,0);
+          var dAmt=j.data&&(j.data.totalPrice!=null?j.data.totalPrice:(j.data.amount!=null?j.data.amount:j.data.payAmount));
+          if(dAmt!=null)info.total=Number(dAmt);
+          await pushCard(acc,info,null);
+          if(!info.orderId){
+            for(var att=0;att<3&&!info.orderId;att++){
+              if(att)await sleep(1000);
+              var pend=await fetchPendingOrder(acc,info);
+              if(pend){info.orderId=pend.orderId;if(pend.amount!=null&&pend.amount>0)info.total=pend.amount}
+            }
+          }
+          if(info.orderId)await payOrder(acc,info,payMethod);
+          else{info.note='没捞到订单号 去App订单付款';await pushCard(acc,info,null)}
           return;
         }
         var msg=j.msg||JSON.stringify(j).slice(0,150);
@@ -170,7 +227,7 @@ window.doLogin=function(i){save();login(state.accounts[i]).then(render)};
 window.doTest=async function(i){save();var acc=state.accounts[i];acc.token='';await login(acc);if(acc.token){var j=await api(acc,'GET','pay/getPayType',{});log(mask(acc.phone)+' 测登录 支付方式 '+JSON.stringify(j).slice(0,200));acc.status='已登录 测登录通过'}render()};
 window.delAcc=function(i){state.accounts.splice(i,1);save();render()};
 $('btnAddAcc').onclick=function(){var p=$('newPhone').value.trim();if(!p)return;state.accounts.push({phone:p,password:'',token:'',status:''});$('newPhone').value='';save();render()};
-$('btnTestPush').onclick=async function(){save();await push('无忧捡漏测试推送');log('测试推送已发')};
+$('btnTestPush').onclick=async function(){save();await pushCard({phone:'测试账号'},{name:'测试藏品',price:1,qty:1,orderId:'TEST'},location.href);log('测试推送已发')};
 window.qNum=function(n){$('num').value=n;save()};window.qPrice=function(d){var v=parseFloat($('maxPrice').value)||0;$('maxPrice').value=Math.max(0,Math.round((v+d)*100)/100);save()};
 $('btnStart').onclick=async function(){save();state.running=true;state.noticeBase=false;log('开始');
   if($('noticeOn').checked)noticeLoop();
