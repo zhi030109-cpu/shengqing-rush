@@ -1,0 +1,138 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>无忧市场捡漏</title>
+<style>*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#f4f6fb;color:#1e2630;padding-bottom:96px}header{background:linear-gradient(135deg,#1d4ed8,#0ea5e9);color:#fff;padding:16px}header h1{margin:0;font-size:20px}header p{margin:6px 0 0;font-size:13px;opacity:.92;line-height:1.5}section{background:#fff;margin:12px;border-radius:14px;padding:14px;box-shadow:0 1px 4px rgba(20,40,90,.08)}section h2{margin:0 0 10px;font-size:16px}input,select{width:100%;padding:12px;border:1px solid #d5dbe8;border-radius:10px;font-size:16px;margin:0 0 10px;background:#fff}.row{display:flex;gap:8px}.row>*{flex:1;min-width:0}button{border:0;border-radius:10px;padding:12px 10px;font-size:15px;background:#1d4ed8;color:#fff;width:100%}button.ghost{background:#eef2fb;color:#1d4ed8}button.danger{background:#fdecec;color:#c81e1e}.card{border:1px solid #e3e8f2;border-radius:12px;padding:10px;margin:0 0 10px}.card .sub{font-size:13px;color:#5b6b82;margin-top:4px;line-height:1.6}.card .ops{display:flex;gap:8px;margin-top:8px}.card .ops button{flex:1;padding:9px}#payBox{display:none;background:#fff7e6;border:2px solid #f59e0b}#payBox a{display:block;text-align:center;background:#f59e0b;color:#fff;text-decoration:none;font-size:18px;font-weight:700;padding:16px;border-radius:12px;margin-top:10px}#log{background:#0b1220;color:#4ade80;border-radius:12px;padding:12px;font-family:ui-monospace,Menlo,monospace;font-size:12.5px;line-height:1.7;height:260px;overflow-y:auto;white-space:pre-wrap;word-break:break-all}.tip{font-size:13px;color:#5b6b82;line-height:1.7}.warn{color:#b45309}.bottombar{position:fixed;left:0;right:0;bottom:0;background:#fff;padding:12px;box-shadow:0 -2px 12px rgba(20,40,90,.14);display:flex;gap:10px}.bottombar button{flex:1;padding:16px;font-size:18px;font-weight:700;border-radius:14px}#btnStop{background:#eef2fb;color:#c81e1e}.chk{display:flex;align-items:center;gap:8px;font-size:15px;margin:0 0 10px}.chk input{width:auto;margin:0}</style></head><body>
+<header><h1>无忧市场捡漏</h1><p>账号密码登录，市场批量锁单，汇付提取链接支付或支付密码自动支付二选一。2路200毫秒连打，频繁退避2.5秒，锁单成功先微信推送。</p></header>
+<section><h2>第1步 账号（多账号）</h2><div id="accList"></div><input id="newPhone" inputmode="tel" placeholder="手机号"><button id="btnAddAcc">添加账号</button><p class="tip">每号填手机号和登录密码点登录，密码和token只存本机浏览器，单登录共享防互踢，token失效自动重登。</p></section>
+<section><h2>第2步 WxPusher 推送</h2><input id="spt1" placeholder="SPT 一"><input id="spt2" placeholder="SPT 二"><button id="btnTestPush" class="ghost">测试推送</button></section>
+<section><h2>第3步 市场捡漏</h2><input id="goodsName" placeholder="藏品名（精确匹配）"><div class="row"><input id="maxPrice" inputmode="decimal" placeholder="最高单价"><input id="num" inputmode="numeric" placeholder="数量" value="1"></div>
+<label class="chk"><input type="radio" name="payMode" value="link" checked> 汇付提取链接支付</label>
+<label class="chk"><input type="radio" name="payMode" value="auto"> 支付密码自动支付</label>
+<input id="payPassword" type="password" placeholder="支付密码（自动支付时填）">
+<p class="tip warn">保持页面前台、别锁屏、关VPN。下单带滑块验证码字段，若服务端强制滑块会报验证码错误，看日志。频繁锁单可能禁购封号。</p></section>
+<section><h2>第4步 公告监控</h2><label class="chk"><input type="checkbox" id="noticeOn"> 开启公告监控，新公告解析藏品自动锁单不高于地板115%</label><div class="row"><input id="noticeInterval" inputmode="numeric" value="5" placeholder="轮询秒"><input id="noticeNum" inputmode="numeric" value="1" placeholder="每号数量"></div></section>
+<section id="payBox"><h2>支付链接</h2><div id="payText"></div><a id="payLink" href="#" target="_blank">打开汇付支付</a></section>
+<section><h2>日志</h2><div id="log"></div></section>
+<div class="bottombar"><button id="btnStart">开始捡漏</button><button id="btnStop">停止</button></div>
+<script>
+function md5cycle(x,k){var a=x[0],b=x[1],c=x[2],d=x[3];function ff(a,b,c,d,x,s,t){a=(a+((b&c)|(~b&d))+x+t)>>>0;return ((a<<s)|(a>>>(32-s)))+b}function gg(a,b,c,d,x,s,t){a=(a+((b&d)|(c&~d))+x+t)>>>0;return ((a<<s)|(a>>>(32-s)))+b}function hh(a,b,c,d,x,s,t){a=(a+(b^c^d)+x+t)>>>0;return ((a<<s)|(a>>>(32-s)))+b}function ii(a,b,c,d,x,s,t){a=(a+(c^(b|~d))+x+t)>>>0;return ((a<<s)|(a>>>(32-s)))+b}a=ff(a,b,c,d,k[0],7,-680876936);d=ff(d,a,b,c,k[1],12,-389564586);c=ff(c,d,a,b,k[2],17,606105819);b=ff(b,c,d,a,k[3],22,-1044525330);a=ff(a,b,c,d,k[4],7,-176418897);d=ff(d,a,b,c,k[5],12,1200080426);c=ff(c,d,a,b,k[6],17,-1473231341);b=ff(b,c,d,a,k[7],22,-45705983);a=ff(a,b,c,d,k[8],7,1770035416);d=ff(d,a,b,c,k[9],12,-1958414417);c=ff(c,d,a,b,k[10],17,-42063);b=ff(b,c,d,a,k[11],22,-1990404162);a=ff(a,b,c,d,k[12],7,1804603682);d=ff(d,a,b,c,k[13],12,-40341101);c=ff(c,d,a,b,k[14],17,-1502002290);b=ff(b,c,d,a,k[15],22,1236535329);a=gg(a,b,c,d,k[1],5,-165796510);d=gg(d,a,b,c,k[6],9,-1069501632);c=gg(c,d,a,b,k[11],14,643717713);b=gg(b,c,d,a,k[0],20,-373897302);a=gg(a,b,c,d,k[5],5,-701558691);d=gg(d,a,b,c,k[10],9,38016083);c=gg(c,d,a,b,k[15],14,-660478335);b=gg(b,c,d,a,k[4],20,-405537848);a=gg(a,b,c,d,k[9],5,568446438);d=gg(d,a,b,c,k[14],9,-1019803690);c=gg(c,d,a,b,k[3],14,-187363961);b=gg(b,c,d,a,k[8],20,1163531501);a=gg(a,b,c,d,k[13],5,-1444681467);d=gg(d,a,b,c,k[2],9,-51403784);c=gg(c,d,a,b,k[7],14,1735328473);b=gg(b,c,d,a,k[12],20,-1926607734);a=hh(a,b,c,d,k[5],4,-378558);d=hh(d,a,b,c,k[8],11,-2022574463);c=hh(c,d,a,b,k[11],16,1839030562);b=hh(b,c,d,a,k[14],23,-35309556);a=hh(a,b,c,d,k[1],4,-1530992060);d=hh(d,a,b,c,k[4],11,1272893353);c=hh(c,d,a,b,k[7],16,-155497632);b=hh(b,c,d,a,k[10],23,-1094730640);a=hh(a,b,c,d,k[13],4,681279174);d=hh(d,a,b,c,k[0],11,-358537222);c=hh(c,d,a,b,k[3],16,-722521979);b=hh(b,c,d,a,k[6],23,76029189);a=hh(a,b,c,d,k[9],4,-640364487);d=hh(d,a,b,c,k[12],11,-421815835);c=hh(c,d,a,b,k[15],16,530742520);b=hh(b,c,d,a,k[2],23,-995338651);a=ii(a,b,c,d,k[0],6,-198630844);d=ii(d,a,b,c,k[7],10,1126891415);c=ii(c,d,a,b,k[14],15,-1416354905);b=ii(b,c,d,a,k[5],21,-57434055);a=ii(a,b,c,d,k[12],6,1700485571);d=ii(d,a,b,c,k[3],10,-1894986606);c=ii(c,d,a,b,k[10],15,-1051523);b=ii(b,c,d,a,k[1],21,-2054922799);a=ii(a,b,c,d,k[8],6,1873313359);d=ii(d,a,b,c,k[15],10,-30611744);c=ii(c,d,a,b,k[6],15,-1560198380);b=ii(b,c,d,a,k[13],21,1309151649);a=ii(a,b,c,d,k[4],6,-145523070);d=ii(d,a,b,c,k[11],10,-1120210379);c=ii(c,d,a,b,k[2],15,718787259);b=ii(b,c,d,a,k[9],21,-343485551);x[0]=(x[0]+a)>>>0;x[1]=(x[1]+b)>>>0;x[2]=(x[2]+c)>>>0;x[3]=(x[3]+d)>>>0}
+function md5(s){var bytes=[];for(var i=0;i<s.length;i++){var c=s.charCodeAt(i);if(c<128)bytes.push(c);else if(c<2048){bytes.push(192|(c>>6),128|(c&63))}else{bytes.push(224|(c>>12),128|((c>>6)&63),128|(c&63))}}var orig=bytes.length;bytes.push(128);while(bytes.length%64!==56)bytes.push(0);var bits=orig*8;for(var j=0;j<8;j++)bytes.push((bits/Math.pow(2,8*j))&255);var x=[1732584193,-271733879,-1732584194,271733878];for(var k=0;k<bytes.length;k+=64){var w=[];for(var m=0;m<16;m++)w[m]=bytes[k+m*4]|(bytes[k+m*4+1]<<8)|(bytes[k+m*4+2]<<16)|(bytes[k+m*4+3]<<24);md5cycle(x,w)}return x.map(function(v){var h='';for(var j=0;j<4;j++)h+=('0'+((v>>(j*8))&255).toString(16)).slice(-2);return h}).join('')}
+var API='https://api.shengqingqy.cn/',KEY='&&$#fwefw%43@422';
+var state={accounts:JSON.parse(localStorage.getItem('sq_accounts')||'[]'),running:false,seen:{},noticeBase:false};
+function $(id){return document.getElementById(id)}
+function log(m){var el=$('log');el.textContent+='['+new Date().toLocaleTimeString()+'] '+m+'\n';el.scrollTop=el.scrollHeight}
+function sleep(ms){return new Promise(function(r){setTimeout(r,ms)})}
+function mask(p){return p?p.slice(0,3)+'****'+p.slice(-4):''}
+function save(){localStorage.setItem('sq_accounts',JSON.stringify(state.accounts));localStorage.setItem('sq_cfg',JSON.stringify({spt1:$('spt1').value,spt2:$('spt2').value,goods:$('goodsName').value,price:$('maxPrice').value,num:$('num').value,noticeOn:$('noticeOn').checked,noticeInterval:$('noticeInterval').value,noticeNum:$('noticeNum').value,payMode:document.querySelector('input[name=payMode]:checked').value,payPassword:$('payPassword').value}))}
+function signObj(obj,noncePlus){var o=Object.assign({},obj);if(noncePlus)o.nonce=o.nonce+10;var keys=Object.keys(o).sort(),parts=[];keys.forEach(function(k){if(o[k]!==undefined&&o[k]!=='undefined'&&k!=='sign'&&typeof o[k]!=='object')parts.push(k+'='+o[k])});return md5(parts.join('&')+'&key='+KEY)}
+function nonce(){var s='abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ',r='';for(var i=0;i<5;i++)r+=s[Math.floor(Math.random()*52)];return r+Math.floor(1e7*Math.random())+r}
+async function api(acc,method,path,params){
+  var body=Object.assign({},params||{});
+  body.sign_appid='h5_23514861';body.timestamp=parseInt(Date.now()/1000);body.nonce=nonce();
+  body.sign=signObj(body,false);
+  var headers={'Content-Type':'application/json','content-language':'zh-CN','token':signObj(body,true)};
+  if(acc&&acc.token)headers.Authorization='Bearer '+acc.token;
+  var url=API+path.replace(/^\//,'');
+  var opt={method:method,headers:headers};
+  if(method==='GET'){url+='?'+Object.keys(body).map(function(k){return k+'='+encodeURIComponent(body[k])}).join('&')}
+  else opt.body=JSON.stringify(body);
+  var r=await fetch(url,opt);var t=await r.text();var j;try{j=JSON.parse(t)}catch(e){j={code:r.status,msg:t.slice(0,200)}}
+  return j;
+}
+function isOk(j){return j&&(j.code===200||j.status===200)}
+async function push(text,url){var spts=[$('spt1').value.trim(),$('spt2').value.trim()].filter(Boolean);var clean=text.replace(/\//g,'');for(var i=0;i<spts.length;i++){try{await fetch('https://wxpusher.zjiecode.com/api/send/message/'+spts[i]+'/'+encodeURIComponent(clean)+(url?'?url='+encodeURIComponent(url):''))}catch(e){}}}
+async function login(acc){
+  if(acc._loginP)return acc._loginP;
+  acc._loginP=(async function(){
+    var j=await api(null,'POST','auth/app/password/login',{username:acc.phone,password:acc.password,areaCode:'+86',inviteId:'',deviceType:0,captchaTicket:'',captchaRandstr:''});
+    if(isOk(j)&&j.data){acc.token=j.data.token||j.data.access_token||'';acc.status='已登录';log(mask(acc.phone)+' 登录成功');}
+    else{acc.status='登录失败 '+(j.msg||JSON.stringify(j).slice(0,150));log(mask(acc.phone)+' '+acc.status)}
+    save();render();return acc.token;
+  })();
+  try{return await acc._loginP}finally{acc._loginP=null}
+}
+async function payTypes(acc){var j=await api(acc,'GET','pay/getPayType',{});log(mask(acc.phone)+' 支付方式 '+JSON.stringify(j).slice(0,300));var list=(j.data||j.rows||[]);var hf=list.find(function(x){return /汇付/.test(x.name||x.payName||'')});return hf?hf.id:(list[0]&&list[0].id)}
+async function findProduct(acc,name){
+  var tries=[['GET','market/app/market/list',{pageNum:1,pageSize:100}],['GET','product/app/product/products',{pageNum:1,pageSize:100}]];
+  for(var i=0;i<tries.length;i++){var j=await api(acc,tries[i][0],tries[i][1],tries[i][2]);var rows=j.rows||(j.data&&(j.data.rows||j.data.list||j.data))||[];if(Array.isArray(rows)){var hit=rows.find(function(x){return (x.name||x.productName||x.title)===name});if(hit)return hit;log('市场列表 '+rows.length+' 条未精确匹配 '+name)}else log('市场列表响应 '+JSON.stringify(j).slice(0,200))}
+  return null;
+}
+async function floorPrice(acc,productId){
+  var j=await api(acc,'GET','market/app/market/list',{productId:productId,pageNum:1,pageSize:100,status:0,payType:-1});
+  var rows=j.rows||(j.data&&(j.data.rows||j.data.list))||[];var prices=rows.map(function(x){return Number(x.price||x.salePrice)}).filter(function(x){return x>0});
+  return prices.length?Math.min.apply(null,prices):null;
+}
+async function payOrder(acc,orderId,amount,payMethod,count){
+  var mode=document.querySelector('input[name=payMode]:checked').value;
+  var body={amount:Number(amount),orderId:orderId,payMethod:payMethod,flagChnl:'H5',type:1,count:count};
+  if(mode==='auto')body.payPassword=$('payPassword').value;
+  var j=await api(acc,'POST','pay/initiatePay',body);
+  log(mask(acc.phone)+' initiatePay '+JSON.stringify(j).slice(0,300));
+  var url=j.data&&(j.data.url||j.data.payUrl||j.data.redirectUrl);
+  if(url){$('payBox').style.display='block';$('payText').textContent='订单 '+orderId+' 金额 '+amount;$('payLink').href=url;await push('无忧汇付支付链接 订单'+orderId+' 金额'+amount,url)}
+  else if(isOk(j))await push('无忧支付已提交 订单'+orderId+' 金额'+amount+' 去App核对');
+  else await push('无忧支付失败 订单'+orderId+' '+(j.msg||''));
+}
+async function grab(acc,name,maxPrice,count){
+  if(!acc.token)await login(acc);if(!acc.token)return;
+  var prod=await findProduct(acc,name);if(!prod){log(mask(acc.phone)+' 未找到藏品 '+name);return}
+  var productId=prod.id||prod.productId;var payMethod=await payTypes(acc);
+  log(mask(acc.phone)+' 开始锁单 '+name+' id='+productId+' 最高价'+maxPrice+' 数量'+count+' payMethod='+payMethod);
+  var done=false;
+  async function worker(){
+    while(state.running&&!done){
+      try{
+        var j=await api(acc,'POST','order/app/order/batchSubmit',{captchaRandstr:'',captchaTicket:'',payMethod:payMethod,productId:productId,hasAuto:true,maxPrice:Number(maxPrice),count:Number(count)});
+        if(isOk(j)){done=true;log(mask(acc.phone)+' 锁单成功 '+JSON.stringify(j).slice(0,300));await push('无忧锁单成功 '+name+' 支付马上跟上');
+          var d=j.data||{};var orderId=d.orderId||d.id||d.order_id;
+          if(!orderId){var ol=await api(acc,'GET','order/app/order/list',{pageNum:1,pageSize:5,status:100});log('订单列表 '+JSON.stringify(ol).slice(0,300));var rows=ol.rows||(ol.data&&(ol.data.rows||ol.data.list))||[];if(rows[0])orderId=rows[0].id||rows[0].orderId}
+          if(orderId)await payOrder(acc,orderId,Number(maxPrice)*Number(count),payMethod,count);
+          else await push('无忧锁单成功但没捞到订单号 去App订单付款');
+          return;
+        }
+        var msg=j.msg||JSON.stringify(j).slice(0,150);
+        if(/频繁|too many/i.test(msg)){log(mask(acc.phone)+' 访问频繁退避2.5秒');await sleep(2500);continue}
+        if(j.code===401){acc.token='';await login(acc);continue}
+        log(mask(acc.phone)+' 锁单失败 '+msg);
+      }catch(e){log(mask(acc.phone)+' 网络错误 '+e.message)}
+      await sleep(200);
+    }
+  }
+  await Promise.all([worker(),worker()]);
+}
+async function noticeLoop(){
+  while(state.running&&$('noticeOn').checked){
+    try{
+      var j=await api(null,'GET','system/notice/app/getNoticeAndTag',{pageNum:1,pageSize:15});
+      var rows=j.rows||(j.data&&j.data.rows)||[];
+      if(!state.noticeBase){rows.forEach(function(r){state.seen[r.id]=1});state.noticeBase=true;log('公告基线 '+rows.length+' 条')}
+      else for(var i=rows.length-1;i>=0;i--){var r=rows[i];if(state.seen[r.id])continue;state.seen[r.id]=1;
+        var title=r.noticeName||r.title||'';log('新公告 '+title);await push('无忧新公告 '+title,'https://m.shengqingqy.cn/#/pages/notice');
+        var m=title.match(/《([^》]+)》/);if(m){var name=m[1];
+          for(var a=0;a<state.accounts.length;a++){var acc=state.accounts[a];if(!acc.token)await login(acc);var prod=await findProduct(acc,name);if(!prod){await push('无忧公告藏品未找到 '+name);continue}
+            var fl=await floorPrice(acc,prod.id||prod.productId);if(!fl){await push('无忧公告藏品无挂单地板 '+name);continue}
+            var cap=Math.floor(fl*1.15*100)/100;log('公告锁单 '+name+' 地板'+fl+' 上限'+cap);grab(acc,name,cap,$('noticeNum').value||1);
+          }
+        }
+      }
+    }catch(e){log('公告轮询错误 '+e.message)}
+    await sleep(Math.max(2,Number($('noticeInterval').value)||5)*1000);
+  }
+}
+function render(){
+  $('accList').innerHTML=state.accounts.map(function(acc,i){
+    return '<div class="card"><b>'+mask(acc.phone)+'</b><div class="sub">'+(acc.status||'未登录')+'</div><input type="password" placeholder="登录密码" value="'+(acc.password||'')+'" onchange="setPw('+i+',this.value)"><div class="ops"><button onclick="doLogin('+i+')">密码登录</button><button class="danger" onclick="delAcc('+i+')">删除</button></div></div>';
+  }).join('')||'<p class="tip">暂无账号</p>';
+}
+window.setPw=function(i,v){state.accounts[i].password=v;save()};
+window.doLogin=function(i){save();login(state.accounts[i])};
+window.delAcc=function(i){state.accounts.splice(i,1);save();render()};
+$('btnAddAcc').onclick=function(){var p=$('newPhone').value.trim();if(!p)return;state.accounts.push({phone:p,password:'',token:'',status:''});$('newPhone').value='';save();render()};
+$('btnTestPush').onclick=async function(){save();await push('无忧捡漏测试推送');log('测试推送已发')};
+$('btnStart').onclick=async function(){save();state.running=true;state.noticeBase=false;log('开始');
+  if($('noticeOn').checked)noticeLoop();
+  var name=$('goodsName').value.trim();
+  if(name)for(var i=0;i<state.accounts.length;i++)grab(state.accounts[i],name,$('maxPrice').value,$('num').value||1);
+  else if(!$('noticeOn').checked)log('填藏品名或开公告监控');
+};
+$('btnStop').onclick=function(){state.running=false;log('已停止')};
+(function(){var cfg=JSON.parse(localStorage.getItem('sq_cfg')||'{}');if(cfg.spt1)$('spt1').value=cfg.spt1;if(cfg.spt2)$('spt2').value=cfg.spt2;if(cfg.goods)$('goodsName').value=cfg.goods;if(cfg.price)$('maxPrice').value=cfg.price;if(cfg.num)$('num').value=cfg.num;$('noticeOn').checked=!!cfg.noticeOn;if(cfg.noticeInterval)$('noticeInterval').value=cfg.noticeInterval;if(cfg.noticeNum)$('noticeNum').value=cfg.noticeNum;if(cfg.payPassword)$('payPassword').value=cfg.payPassword;if(cfg.payMode){var r=document.querySelector('input[name=payMode][value='+cfg.payMode+']');if(r)r.checked=true}render();if(navigator.wakeLock)navigator.wakeLock.request('screen').catch(function(){});log('无忧页就绪，先登录测状态')})();
+</script></body></html>
