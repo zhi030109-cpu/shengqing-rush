@@ -43,10 +43,11 @@ function isOk(j){return j&&(j.code===200||j.status===200)}
 async function push(text,url){var spts=[$('spt1').value.trim(),$('spt2').value.trim()].filter(Boolean);var clean=text.replace(/\//g,'');for(var i=0;i<spts.length;i++){try{await fetch('https://wxpusher.zjiecode.com/api/send/message/'+spts[i]+'/'+encodeURIComponent(clean)+(url?'?url='+encodeURIComponent(url):''))}catch(e){}}}
 async function login(acc){
   if(acc._loginP)return acc._loginP;
-  acc._loginP=(async function(){
-    var j=await api(null,'POST','auth/app/password/login',{username:acc.phone,password:acc.password,areaCode:'+86',inviteId:'',deviceType:0,captchaTicket:'',captchaRandstr:''});
+  acc._loginP=(async function(){try{
+    log(mask(acc.phone)+' 登录中');var j=await api(null,'POST','auth/app/password/login',{username:acc.phone,password:acc.password,areaCode:'+86',inviteId:'',deviceType:0,captchaTicket:'',captchaRandstr:''});
     if(isOk(j)&&j.data){acc.token=j.data.token||j.data.access_token||'';acc.status='已登录';log(mask(acc.phone)+' 登录成功');}
     else{acc.status='登录失败 '+(j.msg||JSON.stringify(j).slice(0,150));log(mask(acc.phone)+' '+acc.status)}
+    }catch(e){acc.status='登录网络错误 '+e.message;log(mask(acc.phone)+' '+acc.status)}
     save();render();return acc.token;
   })();
   try{return await acc._loginP}finally{acc._loginP=null}
