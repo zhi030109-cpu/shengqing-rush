@@ -121,11 +121,12 @@ async function noticeLoop(){
 }
 function render(){
   $('accList').innerHTML=state.accounts.map(function(acc,i){
-    return '<div class="card"><b>'+mask(acc.phone)+'</b><div class="sub">'+(acc.status||'未登录')+'</div><input type="password" placeholder="登录密码" value="'+(acc.password||'')+'" onchange="setPw('+i+',this.value)"><div class="ops"><button onclick="doLogin('+i+')">密码登录</button><button class="danger" onclick="delAcc('+i+')">删除</button></div></div>';
+    return '<div class="card"><b>'+mask(acc.phone)+'</b><div class="sub">'+(acc.status||'未登录')+'</div><input type="password" placeholder="登录密码" value="'+(acc.password||'')+'" onchange="setPw('+i+',this.value)"><div class="ops"><button onclick="doLogin('+i+')">密码登录</button><button onclick="doTest('+i+')">测登录</button><button class="danger" onclick="delAcc('+i+')">删除</button></div></div>';
   }).join('')||'<p class="tip">暂无账号</p>';
 }
 window.setPw=function(i,v){state.accounts[i].password=v;save()};
-window.doLogin=function(i){save();login(state.accounts[i])};
+window.doLogin=function(i){save();login(state.accounts[i]).then(render)};
+window.doTest=async function(i){save();var acc=state.accounts[i];acc.token='';await login(acc);if(acc.token){var j=await api(acc,'GET','pay/getPayType',{});log(mask(acc.phone)+' 测登录 支付方式 '+JSON.stringify(j).slice(0,200));acc.status='已登录 测登录通过'}render()};
 window.delAcc=function(i){state.accounts.splice(i,1);save();render()};
 $('btnAddAcc').onclick=function(){var p=$('newPhone').value.trim();if(!p)return;state.accounts.push({phone:p,password:'',token:'',status:''});$('newPhone').value='';save();render()};
 $('btnTestPush').onclick=async function(){save();await push('无忧捡漏测试推送');log('测试推送已发')};
