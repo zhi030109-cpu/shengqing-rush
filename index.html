@@ -2,7 +2,7 @@
 <style>*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#f4f6fb;color:#1e2630;padding-bottom:96px}header{background:linear-gradient(135deg,#1d4ed8,#0ea5e9);color:#fff;padding:16px}header h1{margin:0;font-size:20px}header p{margin:6px 0 0;font-size:13px;opacity:.92;line-height:1.5}section{background:#fff;margin:12px;border-radius:14px;padding:14px;box-shadow:0 1px 4px rgba(20,40,90,.08)}section h2{margin:0 0 10px;font-size:16px}input,select{width:100%;padding:12px;border:1px solid #d5dbe8;border-radius:10px;font-size:16px;margin:0 0 10px;background:#fff}.row{display:flex;gap:8px}.row>*{flex:1;min-width:0}button{border:0;border-radius:10px;padding:12px 10px;font-size:15px;background:#1d4ed8;color:#fff;width:100%}button.ghost{background:#eef2fb;color:#1d4ed8}button.danger{background:#fdecec;color:#c81e1e}.card{border:1px solid #e3e8f2;border-radius:12px;padding:10px;margin:0 0 10px}.card .sub{font-size:13px;color:#5b6b82;margin-top:4px;line-height:1.6}.card .ops{display:flex;gap:8px;margin-top:8px}.card .ops button{flex:1;padding:9px}#payBox{display:none;background:#fff7e6;border:2px solid #f59e0b}#payBox a{display:block;text-align:center;background:#f59e0b;color:#fff;text-decoration:none;font-size:18px;font-weight:700;padding:16px;border-radius:12px;margin-top:10px}#log{background:#0b1220;color:#4ade80;border-radius:12px;padding:12px;font-family:ui-monospace,Menlo,monospace;font-size:12.5px;line-height:1.7;height:260px;overflow-y:auto;white-space:pre-wrap;word-break:break-all}.tip{font-size:13px;color:#5b6b82;line-height:1.7}.warn{color:#b45309}.bottombar{position:fixed;left:0;right:0;bottom:0;background:#fff;padding:12px;box-shadow:0 -2px 12px rgba(20,40,90,.14);display:flex;gap:10px}.bottombar button{flex:1;padding:16px;font-size:18px;font-weight:700;border-radius:14px}#btnStop{background:#eef2fb;color:#c81e1e}.chk{display:flex;align-items:center;gap:8px;font-size:15px;margin:0 0 10px}.chk input{width:auto;margin:0}</style></head><body>
 <header><h1>无忧市场捡漏</h1><p>账号密码登录，市场批量锁单，汇付提取链接支付或支付密码自动支付二选一。2路200毫秒连打，锁单成功先微信推送。</p></header>
 <section><h2>第1步 账号（多账号）</h2><div id="accList"></div><input id="newPhone" inputmode="tel" placeholder="手机号"><button id="btnAddAcc">添加账号</button><p class="tip">每号填手机号和登录密码点登录，密码和token只存本机浏览器，单登录共享防互踢，token失效自动重登。</p></section>
-<section><h2>第2步 WxPusher 推送</h2><input id="spt1" placeholder="SPT 一"><input id="spt2" placeholder="SPT 二"><button id="btnTestPush" class="ghost">测试推送</button></section>
+<section><h2>第2步 WxPusher 推送</h2><input id="spt1" placeholder="SPT 一"><input id="spt2" placeholder="SPT 二"><input id="wxAppToken" placeholder="WxPusher appToken（标准推送）" value="AT_CHiMqJK6fe3zrKLOMAmXDwPjCiTZqcak"><input id="wxUid" placeholder="WxPusher UID" value="UID_w7V3mEYQT5BBZYJSR18ZxweiWnPm"><button id="btnTestPush" class="ghost">测试推送</button></section>
 <section><h2>第3步 市场捡漏</h2><input id="goodsName" placeholder="藏品名（精确匹配）"><div class="row"><input id="maxPrice" inputmode="decimal" placeholder="最高单价"><input id="num" inputmode="numeric" placeholder="数量" value="1"></div>
 <label class="chk"><input type="radio" name="payMode" value="link" checked> 汇付提取链接支付</label>
 <label class="chk"><input type="radio" name="payMode" value="auto"> 支付密码自动支付</label>
@@ -41,8 +41,8 @@ async function api(acc,method,path,params){
   return j;
 }
 function isOk(j){return j&&(j.code===200||j.status===200)}
-function wxCard(t,url){var lines=String(t).split('\n');var title=lines[0].replace(/\//g,'');var rows=lines.slice(1).map(function(l){return '<p style="margin:6px 0;color:#333">'+l.replace(/\//g,'')+'</p>'}).join('');return '<div style="border:1px solid #eee;border-radius:12px;padding:16px"><h3 style="color:#7b2d8b;margin:0 0 10px">'+title+'</h3>'+(url?'<p><a href="'+url+'" style="background:#7b2d8b;color:#fff;padding:8px 16px;border-radius:20px;text-decoration:none">查看链接</a></p>':'')+rows+(url?'<p>支付链接 <a href="'+url+'">点此支付</a></p>':'')+'<p style="color:#888">'+new Date().toLocaleString()+'</p></div>';}
-async function push(text,url){var spts=[$('spt1').value.trim(),$('spt2').value.trim()].filter(Boolean);var clean=text.replace(/\//g,'');for(var i=0;i<spts.length;i++){try{await fetch('https://wxpusher.zjiecode.com/api/send/message/'+spts[i]+'/'+encodeURIComponent(wxCard(text,url))+(url?'?url='+encodeURIComponent(url):''))}catch(e){}}}
+function wxCard(t,url){return wxCardHtml(t,url);}
+async function push(text,url){await wxStdPush(String(text).split('\n')[0],wxCard(text,url),url);}
 async function login(acc){
   if(acc._loginP)return acc._loginP;
   acc._loginP=(async function(){try{
@@ -273,4 +273,48 @@ $('btnSell').onclick=async function(){var price=parseInt($('sellPrice').value),p
 var gate=document.getElementById('cardGate'),msg=document.getElementById('cardMsg');var token=localStorage.getItem('sq_token');
 if(token){fetch(API+'/check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:token,device:dev()})}).then(r=>r.json()).then(j=>{if(j.ok)gate.remove();else msg.textContent=j.msg||'通行证失效，请重新输入卡密'}).catch(()=>{msg.textContent='验证服务器连不上，检查网络后刷新'})}
 document.getElementById('cardBtn').onclick=function(){var v=document.getElementById('cardInput').value.trim().toUpperCase();msg.textContent='验证中';fetch(API+'/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({card:v,device:dev()})}).then(r=>r.json()).then(j=>{if(j.ok){localStorage.setItem('sq_token',j.token);gate.remove()}else msg.textContent=j.msg||'验证失败'}).catch(()=>{msg.textContent='验证服务器连不上，检查网络'})}})();
-</script></body></html>
+</script>
+<script>
+(function(){
+var AT="AT_CHiMqJK6fe3zrKLOMAmXDwPjCiTZqcak",UID="UID_w7V3mEYQT5BBZYJSR18ZxweiWnPm";
+function g(id){return document.getElementById(id);}
+function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+window.wxCardHtml=function(t,url){
+ var lines=String(t).split("\n").filter(function(x){return x.trim();});
+ var title=lines[0]||"推送";
+ var rows=lines.slice(1).map(function(l){
+   var m=l.match(/^(\S{1,8})\s+(.+)$/);
+   if(m)return '<div style="display:flex;justify-content:space-between;gap:16px;padding:7px 0;border-bottom:1px solid #f3e8f7"><span style="color:#888">'+esc(m[1])+'</span><b style="color:#222;text-align:right;word-break:break-all">'+esc(m[2])+'</b></div>';
+   return '<div style="padding:7px 0;border-bottom:1px solid #f3e8f7;color:#333">'+esc(l)+'</div>';
+ }).join("");
+ if(url)rows+='<div style="display:flex;justify-content:space-between;gap:16px;padding:7px 0;border-bottom:1px solid #f3e8f7"><span style="color:#888">支付链接</span><b><a href="'+esc(url)+'" style="color:#7b2d8b">点此支付</a></b></div>';
+ rows+='<div style="display:flex;justify-content:space-between;gap:16px;padding:7px 0"><span style="color:#888">时间</span><b style="color:#222">'+esc(new Date().toLocaleString())+'</b></div>';
+ return '<div style="background:#fff;border:1px solid #eee;border-radius:16px;padding:20px;font-family:sans-serif"><h3 style="color:#6a1b9a;margin:0 0 12px;font-size:18px">'+esc(title)+'</h3><hr style="border:none;border-top:1px solid #eee;margin:0 0 14px">'
+ +(url?'<p style="margin:0 0 14px"><a href="'+esc(url)+'" style="background:#6a1b9a;color:#fff;padding:9px 22px;border-radius:22px;text-decoration:none;display:inline-block">查看链接</a></p>':'')
+ +rows+'</div>';
+};
+function init(){
+ var a=g("wxAppToken"),u=g("wxUid");if(!a||!u)return;
+ try{a.value=localStorage.getItem("wx_appToken")||AT;u.value=localStorage.getItem("wx_uid")||UID;}
+ catch(e){a.value=AT;u.value=UID;}
+ if(a._wxBound)return;a._wxBound=1;
+ ["input","change"].forEach(function(ev){
+  a.addEventListener(ev,function(){try{localStorage.setItem("wx_appToken",a.value.trim());}catch(e){}});
+  u.addEventListener(ev,function(){try{localStorage.setItem("wx_uid",u.value.trim());}catch(e){}});
+ });
+}
+window.wxStdPush=async function(title,html,url){
+ init();
+ var a=g("wxAppToken"),u=g("wxUid");
+ var appToken=a?a.value.trim():AT,uid=u?u.value.trim():UID;
+ if(!appToken||!uid){if(typeof log==="function")log("未填appToken/UID，跳过微信推送");return;}
+ try{
+  var r=await fetch("https://wxpusher.zjiecode.com/api/send/message",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({appToken:appToken,content:html,summary:String(title).slice(0,100),contentType:2,uids:[uid],url:url||""})});
+  var j=await r.json().catch(function(){return{};});
+  if(typeof log==="function")log("微信标准推送 code="+(j.code!==undefined?j.code:r.status)+(j.msg?" "+j.msg:""));
+ }catch(e){if(typeof log==="function")log("微信推送失败："+e.message);}
+};
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
+})();
+</script>
+</body></html>
