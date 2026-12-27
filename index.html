@@ -147,7 +147,7 @@ async function firstGrab(acc){
   var rows=j.rows||[];var prod=rows.find(function(x){return x.name===name});
   if(!prod){log(mask(acc.phone)+' 首发未找到 '+name+' 列表'+rows.length+'条');await push('无忧首发未找到藏品 '+name);return}
   var productId=prod.productId||prod.id,price=Number(prod.price)||0;
-  var type=typeInput!==''?Number(typeInput):(Number(prod.type)===1?0:1);
+  var type=typeInput!==''?Number(typeInput):Number(prod.type);
   log(mask(acc.phone)+' 首发 '+name+' productId='+productId+' 商品type='+(prod.type==null?'':prod.type)+(Number(prod.type)===3?' 盲盒':' 首发藏品')+' 下单type='+type+' 价'+price+' 开抢'+(prod.startTime||''));
   var payMethod=await payTypes(acc),randomCode='',total=price*count;
   async function prepare(){
