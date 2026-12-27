@@ -9,7 +9,7 @@
 <input id="payPassword" type="password" placeholder="支付密码（自动支付时填）">
 <p class="tip warn">保持页面前台、别锁屏、关VPN。下单带滑块验证码字段，若服务端强制滑块会报验证码错误，看日志。频繁锁单可能禁购封号。</p></section>
 <section><h2>第4步 公告监控</h2><label class="chk"><input type="checkbox" id="noticeOn"> 开启公告监控，新公告解析藏品自动锁单不高于地板115%</label><div class="row"><input id="noticeInterval" inputmode="numeric" value="5" placeholder="轮询秒"><input id="noticeNum" inputmode="numeric" value="1" placeholder="每号数量"></div></section>
-<section><h2>第5步 首发定时抢购</h2><input id="firstName" placeholder="首发藏品名（精确匹配）"><div class="row"><input id="firstNum" inputmode="numeric" value="1" placeholder="数量"><input id="firstType" inputmode="numeric" value="1" placeholder="type 默认1"></div><label class="tip">开抢时间</label><input id="firstStart" type="datetime-local" step="1"><label class="tip">结束时间（成功或到点停）</label><input id="firstEnd" type="datetime-local" step="1"><div class="row"><button id="btnFirst">武装首发</button><button id="btnFirstStop" class="danger">停首发</button></div><p class="tip">提前登录并预下单拿 randomCode 缓存请求体，到点2路200毫秒连打，锁单先推，支付沿用第3步方式。滑块强制时会报验证码错误看日志。</p></section>
+<section><h2>第5步 首发定时抢购</h2><input id="firstName" placeholder="首发藏品名（精确匹配）"><div class="row"><input id="firstNum" inputmode="numeric" value="1" placeholder="数量"><input id="firstType" inputmode="numeric" value="" placeholder="type 留空自动识别"></div><label class="tip">开抢时间</label><input id="firstStart" type="datetime-local" step="1"><label class="tip">结束时间（成功或到点停）</label><input id="firstEnd" type="datetime-local" step="1"><div class="row"><button id="btnFirst">武装首发</button><button id="btnFirstStop" class="danger">停首发</button></div><p class="tip">提前登录并预下单拿 randomCode 缓存请求体，到点2路200毫秒连打，锁单先推，支付沿用第3步方式。滑块强制时会报验证码错误看日志。</p></section>
 <section><h2>第6步 定时合成</h2><input id="compTarget" placeholder="目标藏品名"><input id="compMaterial" placeholder="材料藏品名（留空自动选）"><input id="compActId" placeholder="合成活动ID（活动页链接 id 参数）"><label class="tip">开始时间</label><input id="compStart" type="datetime-local" step="1"><label class="tip">结束时间（成功或到点停）</label><input id="compEnd" type="datetime-local" step="1"><div class="row"><button id="btnComp">武装合成</button><button id="btnCompStop" class="danger">停合成</button></div><p class="tip">武装时提前查活动规则、选材料编号、prepare 拿 randomCode 缓存请求体，到点直接连打，合成成功或结束停，双微信推送。</p></section>
 <section id="payBox"><h2>支付链接</h2><div id="payText"></div><a id="payLink" href="#" target="_blank">打开汇付支付</a></section>
 <section><h2>日志</h2><div id="log"></div></section>
@@ -141,13 +141,14 @@ function parseTime(v){var t=v?new Date(v).getTime():0;return isNaN(t)?0:t}
 async function waitUntil(ts,flag){while(flag()&&Date.now()<ts){var left=ts-Date.now();if(left>1000)log('倒计时 '+Math.ceil(left/1000)+' 秒');await sleep(Math.min(1000,Math.max(50,left)))}}
 async function firstGrab(acc){
   if(!acc.token)await login(acc);if(!acc.token)return;
-  var name=$('firstName').value.trim(),count=Number($('firstNum').value)||1,type=Number($('firstType').value)||1;
+  var name=$('firstName').value.trim(),count=Number($('firstNum').value)||1,typeInput=$('firstType').value.trim();
   var start=parseTime($('firstStart').value),end=parseTime($('firstEnd').value);
   var j=await api(acc,'GET','product/app/product/products',{pageNum:1,pageSize:100});
   var rows=j.rows||[];var prod=rows.find(function(x){return x.name===name});
   if(!prod){log(mask(acc.phone)+' 首发未找到 '+name+' 列表'+rows.length+'条');await push('无忧首发未找到藏品 '+name);return}
-  var productId=prod.id||prod.productId,price=Number(prod.price)||0;
-  log(mask(acc.phone)+' 首发 '+name+' id='+productId+' 价'+price+' 开抢'+(prod.startTime||''));
+  var productId=prod.productId||prod.id,price=Number(prod.price)||0;
+  var type=typeInput!==''?Number(typeInput):(Number(prod.type)===1?0:1);
+  log(mask(acc.phone)+' 首发 '+name+' productId='+productId+' 商品type='+(prod.type==null?'':prod.type)+(Number(prod.type)===3?' 盲盒':' 首发藏品')+' 下单type='+type+' 价'+price+' 开抢'+(prod.startTime||''));
   var payMethod=await payTypes(acc),randomCode='',total=price*count;
   async function prepare(){
     var pj=await api(acc,'GET','order/app/order/preOrder',{productId:productId,count:count,type:type,firstBuyId:'',ruleId:'',randomCode:''});
