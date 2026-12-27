@@ -173,7 +173,7 @@ async function firstGrab(acc){
         var msg=sj.msg||JSON.stringify(sj).slice(0,150);
         if(/频繁|too many/i.test(msg)){log(mask(acc.phone)+' 首发频繁继续连打');await sleep(200);continue}
         if(sj.code===401){acc.token='';await login(acc);continue}
-        if(/random|随机|过期|失效/i.test(msg))await prepare();
+        if(/random|随机|过期|失效|其他人|已被/.test(msg))await prepare();
         log(mask(acc.phone)+' 首发失败 '+msg);
       }catch(e){log(mask(acc.phone)+' 首发网络错误 '+e.message)}
       await sleep(200);
@@ -234,7 +234,7 @@ async function compGrab(acc){
         if(/频繁|too many/i.test(msg)){log(mask(acc.phone)+' 合成频繁继续连打');await sleep(200);continue}
         if(sj.code===401){acc.token='';await login(acc);continue}
         if(/材料不足|数量不足|不够/.test(msg)){done=true;await push('无忧合成材料不足停 '+target+' '+msg);return}
-        if(/random|随机|过期|失效/i.test(msg))await prepare();
+        if(/random|随机|过期|失效|其他人|已被/.test(msg))await prepare();
         log(mask(acc.phone)+' 合成失败 '+msg);
       }catch(e){log(mask(acc.phone)+' 合成网络错误 '+e.message)}
       await sleep(200);
