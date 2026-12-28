@@ -568,7 +568,7 @@ if(tg)tg.onclick=function(){var l=document.getElementById('log');var hide=l.styl
 var composeJobs=[],composeStop=false,composeTimer=null;
 function cstat(t){var e=$('composeStat');if(e)e.textContent=t;log(t)}
 function deepFind(o,fn,depth){if(!o||depth>8)return null;if(fn(o))return o;if(Array.isArray(o)){for(var i=0;i<o.length;i++){var r=deepFind(o[i],fn,depth+1);if(r)return r}}else if(typeof o==='object'){for(var k in o){var r2=deepFind(o[k],fn,depth+1);if(r2)return r2}}return null}
-function objName(o){return String((o&&(o.name||o.productName||o.nftName||o.goodsName||o.title||o.tag||o.consumeName||o.materialName))||'')}
+function objName(o){if(!o||typeof o!=='object')return '';var v=o.name||o.productName||o.nftName||o.goodsName||o.title||o.tag||o.consumeName||o.materialName||o.collectionName||o.productTitle||o.nftTitle||o.goodsTitle||o.seriesName||o.workName||o.itemName;if(v)return String(v);var nest=o.product||o.nft||o.goods||o.collection||o.work||o.item;if(nest&&typeof nest==='object')return objName(nest);return ''}
 function collectMatIds(j,keyword,productId){
  var ids=[];
  (function walk(o,ctx,depth){
@@ -622,15 +622,33 @@ function pickGrabSet(sets,card){
   ||sets.find(function(rs){var t=setText(rs);return t.indexOf('后羿')>=0&&t.indexOf(card)>=0})
   ||null;
 }
-async function walletMatIds(acc,keyword,need){
- var page=1,ids=[];
- while(page<=60&&ids.length<need){
+async function fetchAllWallet(acc){
+ var page=1,all=[],total=null;
+ while(page<=200){
   var j=await api(acc,'GET','product/app/member/nft/list',{pageNum:page,pageSize:100});
-  var rows=j.rows||(j.data&&(j.data.rows||j.data.list))||[];
-  if(!isOk(j)){log(mask(acc.phone)+' 藏品列表查材料失败 '+(j.msg||''));break}
-  rows.forEach(function(x){if(objName(x).indexOf(keyword)>=0&&x.id)ids.push(x.id)});
-  if(!rows.length||page*100>=(j.total||0))break;
+  var rows=j.rows||(j.data&&(j.data.rows||j.data.list||j.data.records))||(Array.isArray(j.data)?j.data:[]);
+  if(!isOk(j)){log(mask(acc.phone)+' 藏品列表失败 第'+page+'页 code='+(j&&j.code)+' '+(j.msg||JSON.stringify(j).slice(0,150)));break}
+  var t=(j.total!=null?j.total:(j.data&&j.data.total!=null?j.data.total:null));
+  if(t!=null&&Number(t)>0)total=Number(t);
+  all=all.concat(rows);
+  log(mask(acc.phone)+' 藏品第'+page+'页 '+rows.length+'个 累计'+all.length+(total?'/'+total:''));
+  if(!rows.length)break;
+  if(total&&all.length>=total)break;
+  if(rows.length<100)break;
   page++;
+ }
+ var counts={};all.forEach(function(x){var n=objName(x)||'(无名称字段)';counts[n]=(counts[n]||0)+1});
+ var names=Object.keys(counts).sort(function(a,b){return counts[b]-counts[a]});
+ log(mask(acc.phone)+' 藏品总数 '+all.length+'个 '+names.length+'种 名称样例: '+names.slice(0,15).map(function(n){return n+'×'+counts[n]}).join('、'));
+ if(all.length)log(mask(acc.phone)+' 藏品首行字段 '+Object.keys(all[0]).join(',')+' 样例 '+JSON.stringify(all[0]).slice(0,250));
+ return all;
+}
+async function walletMatIds(acc,keyword,need){
+ var all=await fetchAllWallet(acc),ids=[];
+ var keys=[keyword,'兑换卡','金凤'].filter(function(k,i,a){return k&&a.indexOf(k)===i});
+ for(var ki=0;ki<keys.length&&ids.length<need;ki++){
+  all.forEach(function(x){if(objName(x).indexOf(keys[ki])>=0&&(x.id||x.memberNftId)&&ids.indexOf(x.id||x.memberNftId)<0)ids.push(x.id||x.memberNftId)});
+  if(ids.length)log(mask(acc.phone)+' 藏品按「'+keys[ki]+'」匹配编号'+ids.length+'个');
  }
  log(mask(acc.phone)+' 藏品列表「'+keyword+'」编号'+ids.length+'个 需要'+need);
  return ids;
@@ -667,16 +685,14 @@ async function doComposeOnce(acc,ruleSetId,will,label){
  return {ok:isOk(cj),j:cj,msg:cj.msg||''};
 }
 async function findCardInWallet(acc,card){
- var page=1,found=[];
- while(page<=50){
-  var j=await api(acc,'GET','product/app/member/nft/list',{pageNum:page,pageSize:100});
-  var rows=j.rows||(j.data&&(j.data.rows||j.data.list))||[];
-  if(!isOk(j)){log(mask(acc.phone)+' 查藏品失败 '+(j.msg||''));break}
-  rows.forEach(function(x){if(objName(x).indexOf(card)>=0)found.push(x)});
-  if(!rows.length||page*100>=(j.total||0))break;
-  page++;
+ var all=await fetchAllWallet(acc);
+ var keys=[card,'兑换卡','金凤'].filter(function(k,i,a){return k&&a.indexOf(k)===i});
+ var found=[],usedKey='';
+ for(var ki=0;ki<keys.length;ki++){
+  found=all.filter(function(x){return objName(x).indexOf(keys[ki])>=0});
+  if(found.length){usedKey=keys[ki];break}
  }
- log(mask(acc.phone)+' 藏品里兑换卡 '+found.length+'张'+(found.length?' 首张 '+objName(found[0])+' id='+found[0].id:''));
+ log(mask(acc.phone)+' 藏品里兑换卡 '+found.length+'张'+(usedKey?' 匹配词「'+usedKey+'」':'')+(found.length?' 首张 '+objName(found[0])+' id='+(found[0].id||found[0].memberNftId)+' status='+found[0].status:''));
  return found;
 }
 async function armCompose(){
