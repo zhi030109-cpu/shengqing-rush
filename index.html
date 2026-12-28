@@ -268,7 +268,7 @@ async function login(acc){
 }
 async function payTypes(acc){var j=await api(acc,'GET','pay/getPayType',{});log(mask(acc.phone)+' 支付方式 '+JSON.stringify(j).slice(0,300));var list=(j.data||j.rows||[]);var hf=list.find(function(x){return /汇付/.test(x.name||x.payName||'')});return hf?hf.id:(list[0]&&list[0].id)}
 async function findProduct(acc,name){
-  var tries=[['GET','market/app/market/list',{pageNum:1,pageSize:100}],['GET','product/app/product/products',{pageNum:1,pageSize:100}]];
+  var tries=[['GET','market/app/market/list',{pageNum:1,pageSize:100,sortType:1,status:1,type:1}]];
   for(var i=0;i<tries.length;i++){var j=await api(acc,tries[i][0],tries[i][1],tries[i][2]);var rows=j.rows||(j.data&&(j.data.rows||j.data.list||j.data))||[];if(Array.isArray(rows)){var hit=rows.find(function(x){return (x.name||x.productName||x.title)===name});if(hit)return hit;log('市场列表 '+rows.length+' 条未精确匹配 '+name)}else log('市场列表响应 '+JSON.stringify(j).slice(0,200))}
   return null;
 }
@@ -424,32 +424,36 @@ function goodsFloor(x){return firstPrice(x,['price','salePrice','minPrice','floo
 async function fetchMarketGoods(force){
   if(!force&&marketGoods.length&&Date.now()-marketGoodsAt<60000)return marketGoods;
   var acc=enabledAccs()[0]||state.accounts[0];
-  if(acc&&!acc.token)await login(acc);
-  var tries=[['GET','market/app/market/list',{pageNum:1,pageSize:100}],['GET','product/app/product/products',{pageNum:1,pageSize:100}]];
-  var lastMsg='';
-  for(var i=0;i<tries.length;i++){
-    var j=await api(acc,tries[i][0],tries[i][1],tries[i][2]);
+  if(!acc)throw new Error('先在设置页添加账号并测登录，再选藏品');
+  if(!acc.token)await login(acc);
+  if(!acc.token)throw new Error('账号未登录，先在设置页测登录成功再选藏品');
+  var map={},order=[],totalRows=0,lastMsg='';
+  for(var page=1;page<=5;page++){
+    var j=await api(acc,'GET','market/app/market/list',{pageNum:page,pageSize:100,sortType:1,status:1,type:1});
     var rows=j.rows||(j.data&&(j.data.rows||j.data.list||j.data))||[];
-    if(!Array.isArray(rows)||!rows.length){lastMsg=(j&&j.msg)||'列表为空';log('选藏品列表 '+tries[i][1]+' 无数据 '+JSON.stringify(j).slice(0,200));continue}
-    log('选藏品列表 '+tries[i][1]+' '+rows.length+'条 字段样例 '+JSON.stringify(rows[0]).slice(0,300));
-    var map={},order=[];
+    if(!Array.isArray(rows)||!rows.length){lastMsg=(j&&j.msg)||'';if(page===1)log('选藏品市场列表无数据 '+JSON.stringify(j).slice(0,250));break}
+    if(page===1)log('选藏品市场列表 '+rows.length+'条 字段样例 '+JSON.stringify(rows[0]).slice(0,300));
+    totalRows+=rows.length;
     rows.forEach(function(x){var n=goodsNameOf(x);if(!n)return;
-      if(!map[n]){map[n]={name:n,limit:null,floor:null};order.push(n)}
+      if(!map[n]){map[n]={name:n,limit:null,floor:null,count:0};order.push(n)}
+      map[n].count++;
       var lim=goodsLimit(x),fl=goodsFloor(x);
       if(lim!=null&&(map[n].limit==null||lim<map[n].limit))map[n].limit=lim;
       if(fl!=null&&(map[n].floor==null||fl<map[n].floor))map[n].floor=fl;
     });
-    marketGoods=order.map(function(n){return map[n]});marketGoodsAt=Date.now();
-    return marketGoods;
+    if(rows.length<100)break;
   }
-  throw new Error(lastMsg||'市场列表拉不到，先登录再点选藏品');
+  if(!order.length)throw new Error(lastMsg||'市场列表为空，确认账号已登录后点刷新');
+  marketGoods=order.map(function(n){return map[n]});marketGoodsAt=Date.now();
+  log('市场藏品 '+marketGoods.length+'个（挂单'+totalRows+'条）');
+  return marketGoods;
 }
 function renderGoodsList(){
   var box=$('goodsList');box.innerHTML='';
   if(!marketGoods.length){box.innerHTML='<div class="empty">市场暂无藏品，点刷新重试</div>';return}
   marketGoods.forEach(function(g){
     var b=document.createElement('button');b.type='button';
-    var left=document.createElement('span');left.textContent=g.name;
+    var left=document.createElement('span');left.textContent=g.name+(g.count?('（挂单'+g.count+'）'):'');
     var right=document.createElement('span');right.textContent=g.limit!=null?('限价¥'+g.limit):(g.floor!=null?('最低¥'+g.floor):'限价-');
     b.appendChild(left);b.appendChild(right);
     b.onclick=function(){
