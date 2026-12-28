@@ -142,11 +142,14 @@ button:disabled{opacity:.45}
 <div class="panel" id="tabHecheng">
 <section>
 <h2>定时抢合《传奇·后羿射日》</h2>
-<p class="tip">2026-12-29 15:00-15:10，限量888份，材料《金凤报喜》×1000合成1份。提前点武装：查活动/规则/选好1000个材料编号缓存，到点2路200ms连打，合成成功或15:10结束停，结果微信卡片推送。保持页面前台别锁屏关VPN。</p>
-<label class="tip">活动ID（可空，武装时自动查；查不到把合成页链接里的id填这里）</label><input id="composeId" placeholder="活动ID（可空自动查）">
+<p class="tip">新规则：12-29 00:00-15:00先用《金凤报喜》×1000置换1张兑换卡，15:00-15:10凭兑换卡×1抢合，限量888份。点「立即置换」单独置换；点「武装」自动先查兑换卡、没有就置换、再选好兑换卡编号缓存，到点2路200ms连打，合成成功或15:10结束停，结果微信卡片推送。保持页面前台别锁屏关VPN。</p>
+<label class="tip">抢合活动ID（可空，武装时自动查；查不到把合成页链接里的id填这里）</label><input id="composeId" placeholder="抢合活动ID（可空自动查）">
+<label class="tip">置换活动ID（可空，与抢合同活动时不用填）</label><input id="exchangeId" placeholder="置换活动ID（可空）">
 <div class="row"><input id="composeStart" value="2026-12-29T15:00"><input id="composeEnd" value="2026-12-29T15:10"></div>
 <div class="row"><input id="composeMaterial" value="金凤报喜"><input id="composeNeed" inputmode="numeric" value="1000"></div>
-<button id="btnArmCompose">武装定时抢合（提前查活动选材料）</button>
+<div class="row"><input id="composeCard" value="兑换卡"><input id="composeCardNeed" inputmode="numeric" value="1"></div>
+<button id="btnExchange" class="ghost">立即置换兑换卡（00:00-15:00）</button>
+<button id="btnArmCompose" style="margin-top:8px">武装定时抢合（自动置换+选兑换卡）</button>
 <button id="btnStopCompose" class="danger" style="margin-top:8px">停止抢合</button>
 <p class="tip warn" id="composeStat">未武装</p>
 </section>
@@ -564,50 +567,162 @@ document.querySelectorAll('.tabs button').forEach(function(b){b.onclick=function
 var tg=document.getElementById('logToggle');
 if(tg)tg.onclick=function(){var l=document.getElementById('log');var hide=l.style.display!=='none';l.style.display=hide?'none':'block';tg.textContent=hide?'展开▼':'收起▲'};
 
-/* 定时抢合 */
+/* 定时抢合：先置换兑换卡，再凭卡抢合 */
 var composeJobs=[],composeStop=false,composeTimer=null;
 function cstat(t){var e=$('composeStat');if(e)e.textContent=t;log(t)}
-function deepFind(o,fn,depth){if(!o||depth>6)return null;if(fn(o))return o;if(Array.isArray(o)){for(var i=0;i<o.length;i++){var r=deepFind(o[i],fn,depth+1);if(r)return r}}else if(typeof o==='object'){for(var k in o){var r2=deepFind(o[k],fn,depth+1);if(r2)return r2}}return null}
-async function discoverCompose(acc){
- var id=$('composeId').value.trim();
+function deepFind(o,fn,depth){if(!o||depth>8)return null;if(fn(o))return o;if(Array.isArray(o)){for(var i=0;i<o.length;i++){var r=deepFind(o[i],fn,depth+1);if(r)return r}}else if(typeof o==='object'){for(var k in o){var r2=deepFind(o[k],fn,depth+1);if(r2)return r2}}return null}
+function objName(o){return String((o&&(o.name||o.productName||o.nftName||o.goodsName||o.title||o.tag||o.consumeName||o.materialName))||'')}
+function collectMatIds(j,keyword,productId){
+ var ids=[];
+ (function walk(o,ctx,depth){
+  if(!o||depth>9)return;
+  if(Array.isArray(o)){o.forEach(function(x){walk(x,ctx,depth+1)});return}
+  if(typeof o!=='object')return;
+  var nm=objName(o),pid=o.productId||o.consumeProductId||o.goodsId;
+  var hit=ctx;
+  if(keyword&&nm&&nm.indexOf(keyword)>=0)hit=true;
+  if(productId&&pid&&String(pid)===String(productId))hit=true;
+  if(o.memberNftId&&hit)ids.push(o.memberNftId);
+  for(var k in o)walk(o[k],hit,depth+1);
+ })(j,false,0);
+ return Array.from(new Set(ids));
+}
+async function discoverCompose(acc,keyword,inputId){
+ var id=$(inputId).value.trim();
  if(id)return id;
  var paths=['activity/app/new/compose/list','activity/app/new/compose/activeComposeList','activity/app/new/compose/getList','activity/app/new/compose/activeCompose','activity/app/new/compose/pageList'];
  for(var i=0;i<paths.length;i++){
   try{var j=await api(acc,'GET',paths[i],{pageNum:1,pageSize:50});
    log('查活动 '+paths[i]+' code='+(j&&j.code)+' '+(j&&j.msg||''));
-   var hit=deepFind(j,function(o){return o&&typeof o==='object'&&JSON.stringify(o).indexOf('后羿')>=0&&(o.composeId||o.activeId||o.id)});
-   if(hit){var cid=hit.composeId||hit.activeId||hit.id;log('找到活动ID '+cid);return String(cid)}
+   var hit=deepFind(j,function(o){return o&&typeof o==='object'&&JSON.stringify(o).indexOf(keyword)>=0&&(o.composeId||o.activeId||o.id)});
+   if(hit){var cid=hit.composeId||hit.activeId||hit.id;log('找到活动ID('+keyword+') '+cid);return String(cid)}
   }catch(e){log('查活动失败 '+paths[i]+' '+e.message)}
  }
  return '';
+}
+async function loadRuleSets(acc,cid,label){
+ var dj=await api(acc,'GET','activity/app/new/compose/activeCompose/'+cid,{});
+ log(mask(acc.phone)+' '+label+'活动详情 code='+(dj&&dj.code)+' '+JSON.stringify(dj&&dj.data||{}).slice(0,400));
+ var sets=(dj.data&&dj.data.activeRuleSets)||[];
+ var out=[];
+ for(var i=0;i<sets.length;i++){
+  var ruleSetId=sets[i].ruleSetId||sets[i].id;if(!ruleSetId)continue;
+  var rj=await api(acc,'GET','activity/app/new/compose/activeRuleSet/'+ruleSetId,{});
+  log(mask(acc.phone)+' 规则'+ruleSetId+' code='+(rj&&rj.code)+' '+JSON.stringify(rj&&rj.data||{}).slice(0,400));
+  out.push({ruleSetId:ruleSetId,set:sets[i],data:rj.data||{},mats:(rj.data&&rj.data.consumeMaterials)||[]});
+ }
+ return out;
+}
+function setText(rs){return JSON.stringify(rs.set)+' '+JSON.stringify(rs.data).slice(0,800)}
+function pickExchangeSet(sets,mat,card){
+ return sets.find(function(rs){var t=setText(rs);return t.indexOf(card)>=0&&t.indexOf(mat)>=0&&rs.mats.some(function(m){return (m.needNum||m.number||0)>=100})})
+  ||sets.find(function(rs){return rs.mats.some(function(m){return objName(m).indexOf(mat)>=0&&(m.needNum||m.number||0)>=100})})
+  ||sets.find(function(rs){return setText(rs).indexOf('兑换')>=0})
+  ||null;
+}
+function pickGrabSet(sets,card){
+ return sets.find(function(rs){return rs.mats.some(function(m){return objName(m).indexOf(card)>=0})})
+  ||sets.find(function(rs){var t=setText(rs);return t.indexOf('后羿')>=0&&t.indexOf(card)>=0})
+  ||null;
+}
+async function buildWill(acc,rs,keyword,need){
+ var mj=await api(acc,'GET','activity/app/new/compose/getMyConsumeInfo',{ruleSetId:rs.ruleSetId});
+ log(mask(acc.phone)+' 我的材料(ruleSetId='+rs.ruleSetId+') code='+(mj&&mj.code)+' '+JSON.stringify(mj&&mj.data||{}).slice(0,300));
+ var will=[],total=0;
+ for(var i=0;i<rs.mats.length;i++){
+  var m=rs.mats[i],want=m.needNum||m.number||need;
+  var ids=collectMatIds(mj,objName(m)||keyword,m.productId||m.consumeProductId);
+  if(ids.length<want&&keyword)ids=collectMatIds(mj,keyword,null);
+  log(mask(acc.phone)+' 材料「'+(objName(m)||keyword)+'」编号'+ids.length+'个 需要'+want);
+  if(ids.length<want)return null;
+  will.push({productId:m.productId||m.consumeProductId||'',relationId:m.relationId||m.id||'',tag:m.tag||objName(m)||keyword,memberNftIds:ids.slice(0,want),number:want,consumeNum:want});
+  total+=want;
+ }
+ if(!will.length){
+  var ids2=collectMatIds(mj,keyword,null);
+  log(mask(acc.phone)+' 材料「'+keyword+'」编号'+ids2.length+'个 需要'+need);
+  if(ids2.length<need)return null;
+  will=[{productId:'',relationId:'',tag:keyword,memberNftIds:ids2.slice(0,need),number:need,consumeNum:need}];
+ }
+ return will;
+}
+async function doComposeOnce(acc,ruleSetId,will,label){
+ var pj=await api(acc,'POST','activity/app/new/compose/prepareToCompose',{ruleSetId:ruleSetId,willConsumes:will});
+ var rc=pj.data&&pj.data.randomCode;
+ log(mask(acc.phone)+' '+label+' prepare code='+(pj&&pj.code)+' '+(pj.msg||''));
+ if(!rc)return {ok:false,msg:pj.msg||'prepare无randomCode'};
+ var payMethod=acc._payMethod||'';if(!payMethod){try{payMethod=await payTypes(acc);acc._payMethod=payMethod}catch(e){}}
+ var cj=await api(acc,'POST','activity/app/new/compose/composeTo',{ruleSetId:ruleSetId,score:'',willConsumes:will,payMethod:payMethod,randomCode:rc,captcha_ticket:'',captcha_randstr:''});
+ log(mask(acc.phone)+' '+label+'返回 '+JSON.stringify(cj).slice(0,300));
+ return {ok:isOk(cj),j:cj,msg:cj.msg||''};
+}
+async function findCardInWallet(acc,card){
+ var page=1,found=[];
+ while(page<=50){
+  var j=await api(acc,'GET','product/app/member/nft/list',{pageNum:page,pageSize:100});
+  var rows=j.rows||(j.data&&(j.data.rows||j.data.list))||[];
+  if(!isOk(j)){log(mask(acc.phone)+' 查藏品失败 '+(j.msg||''));break}
+  rows.forEach(function(x){if(objName(x).indexOf(card)>=0)found.push(x)});
+  if(!rows.length||page*100>=(j.total||0))break;
+  page++;
+ }
+ log(mask(acc.phone)+' 藏品里兑换卡 '+found.length+'张'+(found.length?' 首张 '+objName(found[0])+' id='+found[0].id:''));
+ return found;
+}
+async function ensureCard(acc,mat,need,card){
+ var cards=await findCardInWallet(acc,card);
+ if(cards.length)return cards;
+ var exId=await discoverCompose(acc,'兑换','exchangeId');
+ if(!exId)exId=await discoverCompose(acc,'后羿','composeId');
+ if(!exId){cstat(mask(acc.phone)+' 没查到置换活动ID，把合成页链接id填活动ID框');return []}
+ var sets=await loadRuleSets(acc,exId,'置换');
+ var rs=pickExchangeSet(sets,mat,card)||sets[0];
+ if(!rs){cstat(mask(acc.phone)+' 置换活动没拿到ruleSetId');return []}
+ log(mask(acc.phone)+' 置换ruleSetId='+rs.ruleSetId);
+ var will=await buildWill(acc,rs,mat,need);
+ if(!will){cstat(mask(acc.phone)+' 置换材料不足 需要《'+mat+'》×'+need);await push('无忧置换材料不足 '+mask(acc.phone));return []}
+ cstat(mask(acc.phone)+' 开始置换 《'+mat+'》×'+need+' → 兑换卡');
+ var r=await doComposeOnce(acc,rs.ruleSetId,will,'置换');
+ if(!r.ok){cstat(mask(acc.phone)+' 置换失败 '+(r.msg||''));await push('无忧置换失败 '+mask(acc.phone)+' '+(r.msg||''));return []}
+ cstat(mask(acc.phone)+' 置换已提交，查兑换卡到账');
+ await pushCard(acc,{name:'《'+mat+'》×'+need+'兑换卡',price:0,qty:1,type:'置换',orderId:(r.j.data&&r.j.data.orderId)||'置换成功'},null);
+ for(var t=0;t<5;t++){await sleep(2000);cards=await findCardInWallet(acc,card);if(cards.length)return cards}
+ log(mask(acc.phone)+' 置换后暂未查到兑换卡，可能延迟/名称不同，去App核对');
+ return cards;
+}
+async function exchangeOnly(){
+ var accs=enabledAccs();if(!accs.length){cstat('先在设置页添加账号');return}
+ var need=parseInt($('composeNeed').value)||1000,mat=$('composeMaterial').value.trim(),card=$('composeCard').value.trim()||'兑换卡';
+ for(var ai=0;ai<accs.length;ai++){var acc=accs[ai];
+  if(!acc.token)await login(acc);if(!acc.token){log(mask(acc.phone)+' 登录失败跳过');continue}
+  var cards=await ensureCard(acc,mat,need,card);
+  cstat(mask(acc.phone)+(cards.length?' 已有兑换卡 '+cards.length+'张':' 兑换卡未确认到账'));
+ }
 }
 async function armCompose(){
  composeStop=false;composeJobs=[];
  var accs=enabledAccs();if(!accs.length){cstat('先在设置页添加账号');return}
  var need=parseInt($('composeNeed').value)||1000,mat=$('composeMaterial').value.trim();
+ var card=$('composeCard').value.trim()||'兑换卡',cardNeed=parseInt($('composeCardNeed').value)||1;
  for(var ai=0;ai<accs.length;ai++){var acc=accs[ai];
   if(!acc.token)await login(acc);if(!acc.token){log(mask(acc.phone)+' 登录失败跳过');continue}
-  var cid=await discoverCompose(acc);
-  if(!cid){cstat(mask(acc.phone)+' 没查到活动ID，把合成页链接id填活动ID框再武装');continue}
-  var dj=await api(acc,'GET','activity/app/new/compose/activeCompose/'+cid,{});
-  log(mask(acc.phone)+' 活动详情 code='+(dj&&dj.code)+' '+JSON.stringify(dj&&dj.data||{}).slice(0,300));
-  var sets=(dj.data&&dj.data.activeRuleSets)||[];
-  var rule=sets[0]||{};var ruleSetId=rule.ruleSetId||rule.id;
-  if(!ruleSetId){cstat(mask(acc.phone)+' 没拿到ruleSetId');continue}
-  var rj=await api(acc,'GET','activity/app/new/compose/activeRuleSet/'+ruleSetId,{});
-  log(mask(acc.phone)+' 规则 code='+(rj&&rj.code)+' '+JSON.stringify(rj&&rj.data||{}).slice(0,300));
-  var mats=(rj.data&&rj.data.consumeMaterials)||[];
-  var mj=await api(acc,'GET','activity/app/new/compose/getMyConsumeInfo',{ruleSetId:ruleSetId});
-  log(mask(acc.phone)+' 我的材料 code='+(mj&&mj.code)+' '+JSON.stringify(mj&&mj.data||{}).slice(0,300));
-  var ids=[];
-  deepFind(mj,function(o){if(o&&o.memberNftId){ids.push(o.memberNftId)}return false});
-  ids=Array.from(new Set(ids));
-  log(mask(acc.phone)+' 材料编号找到 '+ids.length+'个 需要'+need);
-  if(ids.length<need){cstat(mask(acc.phone)+' 材料不足 '+ids.length+'/'+need+'，不武装该号');await push('无忧抢合材料不足 '+mask(acc.phone)+' '+ids.length+'/'+need);continue}
-  var m0=mats[0]||{};
-  var will=[{productId:m0.productId||m0.consumeProductId||'',relationId:m0.relationId||m0.id||'',tag:m0.tag||mat,memberNftIds:ids.slice(0,need),number:need,consumeNum:m0.needNum||need}];
-  composeJobs.push({acc:acc,ruleSetId:ruleSetId,willConsumes:will,done:false});
-  cstat(mask(acc.phone)+' 已武装 ruleSetId='+ruleSetId+' 材料'+need+'个已选好缓存');
+  var cards=await ensureCard(acc,mat,need,card);
+  if(!cards.length){cstat(mask(acc.phone)+' 没有兑换卡，不武装该号');continue}
+  var cid=await discoverCompose(acc,'后羿','composeId');
+  if(!cid){cstat(mask(acc.phone)+' 没查到抢合活动ID，把合成页链接id填抢合活动ID框再武装');continue}
+  var sets=await loadRuleSets(acc,cid,'抢合');
+  var rs=pickGrabSet(sets,card);
+  if(!rs&&sets.length===1)rs=sets[0];
+  if(!rs){cstat(mask(acc.phone)+' 没找到凭兑换卡的抢合规则，看日志规则原文');continue}
+  log(mask(acc.phone)+' 抢合ruleSetId='+rs.ruleSetId);
+  var will=await buildWill(acc,rs,card,cardNeed);
+  if(!will){
+   var m0=rs.mats[0]||{};
+   will=[{productId:m0.productId||m0.consumeProductId||'',relationId:m0.relationId||m0.id||'',tag:m0.tag||card,memberNftIds:cards.slice(0,cardNeed).map(function(x){return x.id}),number:cardNeed,consumeNum:cardNeed}];
+   log(mask(acc.phone)+' getMyConsumeInfo没选到兑换卡，用藏品列表兑换卡id缓存 '+JSON.stringify(will[0].memberNftIds));
+  }
+  composeJobs.push({acc:acc,ruleSetId:rs.ruleSetId,willConsumes:will,done:false});
+  cstat(mask(acc.phone)+' 已武装 ruleSetId='+rs.ruleSetId+' 兑换卡×'+cardNeed+'已选好缓存');
  }
  if(!composeJobs.length){cstat('没有号武装成功');return}
  var start=new Date($('composeStart').value).getTime(),end=new Date($('composeEnd').value).getTime();
@@ -627,14 +742,9 @@ async function runCompose(end){
   async function worker(){
    while(!composeStop&&!job.done&&Date.now()<end){
     try{
-     var pj=await api(acc,'POST','activity/app/new/compose/prepareToCompose',{ruleSetId:job.ruleSetId,willConsumes:job.willConsumes});
-     var rc=pj.data&&pj.data.randomCode;
-     if(!rc){log(mask(acc.phone)+' prepare '+(pj.msg||JSON.stringify(pj).slice(0,150)));await sleep(200);continue}
-     var payMethod='';try{payMethod=await payTypes(acc)}catch(e){}
-     var cj=await api(acc,'POST','activity/app/new/compose/composeTo',{ruleSetId:job.ruleSetId,score:'',willConsumes:job.willConsumes,payMethod:payMethod,randomCode:rc,captcha_ticket:'',captcha_randstr:''});
-     log(mask(acc.phone)+' 合成返回 '+JSON.stringify(cj).slice(0,250));
-     if(isOk(cj)&&(cj.data&&(cj.data.status==1||cj.data.orderId))){job.done=true;cstat(mask(acc.phone)+' 合成成功');await pushCard(acc,{name:'传奇·后羿射日',price:0,qty:1,orderId:(cj.data&&cj.data.orderId)||'合成成功'},null);return}
-     if(isOk(cj)){job.done=true;cstat(mask(acc.phone)+' 合成已提交去App核对');await push('无忧抢合已提交 '+mask(acc.phone));return}
+     var r=await doComposeOnce(acc,job.ruleSetId,job.willConsumes,'抢合');
+     if(r.ok&&(r.j.data&&(r.j.data.status==1||r.j.data.orderId))){job.done=true;cstat(mask(acc.phone)+' 合成成功');await pushCard(acc,{name:'传奇·后羿射日',price:0,qty:1,type:'抢合',orderId:(r.j.data&&r.j.data.orderId)||'合成成功'},null);return}
+     if(r.ok){job.done=true;cstat(mask(acc.phone)+' 合成已提交去App核对');await push('无忧抢合已提交 '+mask(acc.phone));return}
     }catch(e){log(mask(acc.phone)+' 合成网络错误 '+e.message)}
     await sleep(200);
    }
@@ -643,6 +753,7 @@ async function runCompose(end){
   if(!job.done&&!composeStop){cstat(mask(acc.phone)+' 抢合结束未成功');await push('无忧抢合未成功 '+mask(acc.phone))}
  }));
 }
+$('btnExchange').onclick=function(){exchangeOnly()};
 $('btnArmCompose').onclick=function(){armCompose()};
 $('btnStopCompose').onclick=function(){composeStop=true;clearInterval(composeTimer);cstat('抢合已手动停止')};
 
