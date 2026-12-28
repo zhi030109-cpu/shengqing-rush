@@ -268,6 +268,8 @@ async function login(acc){
 }
 async function payTypes(acc){var j=await api(acc,'GET','pay/getPayType',{});log(mask(acc.phone)+' 支付方式 '+JSON.stringify(j).slice(0,300));var list=(j.data||j.rows||[]);var hf=list.find(function(x){return /汇付/.test(x.name||x.payName||'')});return hf?hf.id:(list[0]&&list[0].id)}
 function rowsOf(j){var r=j&&j.rows||(j&&j.data&&(j.data.rows||j.data.list||j.data.records))||(Array.isArray(j&&j.data)?j.data:null)||(j&&j.list)||[];return Array.isArray(r)?r:[]}
+function decodeEnt(t){return String(t==null?"":t).replace(/&lt;/gi,"<").replace(/&gt;/gi,">").replace(/&quot;/gi,'"').replace(/&#0?39;|&apos;/gi,"'").replace(/&nbsp;/gi," ").replace(/&#(\d+);/g,function(m,c){return String.fromCharCode(+c);}).replace(/&#x([0-9a-f]+);/gi,function(m,c){return String.fromCharCode(parseInt(c,16));}).replace(/&amp;/gi,"&");}
+function normName(s){return decodeEnt(s).replace(/[\s\u3000]+/g,"").toLowerCase();}
 function rowName(x){return x&&(x.name||x.productName||x.nftName||x.title||x.goodsName)||''}
 function rowPrice(x){var v=Number(x&&(x.price!=null?x.price:(x.salePrice!=null?x.salePrice:x.minPrice)));return v>0?v:null}
 function rowProductId(x){return x&&(x.productId!=null?x.productId:(x.marketProductId!=null?x.marketProductId:(x.goodsId!=null?x.goodsId:null)))}
@@ -282,7 +284,7 @@ async function findProduct(acc,name){
       var params=Object.assign({pageNum:page},bases[b]);
       var j=await api(acc,'GET','market/app/market/list',params);var rows=rowsOf(j);
       log('findProduct 查询 '+JSON.stringify(params)+' 返回'+rows.length+'条'+(rows[0]?' 首行 '+JSON.stringify(rows[0]).slice(0,300):' 响应 '+JSON.stringify(j).slice(0,200)));
-      var hit=rows.find(function(x){return rowName(x)===name});
+      var hit=rows.find(function(x){return normName(rowName(x))===normName(name)});
       if(hit){log('findProduct 命中 '+name+' productId='+rowProductId(hit)+' 挂单id='+hit.id);return hit}
       if(rows.length<100)break;
     }
@@ -301,7 +303,7 @@ async function floorPrice(acc,productId,name){
     var params=tries[i];var j=await api(acc,'GET','market/app/market/list',params);var rows=rowsOf(j);
     floorLog('floor'+productId+i,'地板查询 '+JSON.stringify(params)+' 返回'+rows.length+'条'+(rows[0]?' 首行 '+JSON.stringify(rows[0]).slice(0,300):' 响应 '+JSON.stringify(j).slice(0,200)));
     var matched=rows.filter(function(x){
-      if(name&&rowName(x)&&rowName(x)!==name)return false;
+      if(name&&rowName(x)&&normName(rowName(x))!==normName(name))return false;
       var pid=rowProductId(x);if(pid!=null&&String(pid)!==String(productId))return false;
       return rowPrice(x)!=null;
     });
@@ -385,12 +387,12 @@ async function noticeLoop(){
       var rows=j.rows||(j.data&&j.data.rows)||[];
       if(!state.noticeBase){rows.forEach(function(r){state.seen[r.id]=1});state.noticeBase=true;log('公告基线 '+rows.length+' 条');if(rows[0])$('noticeBar').textContent='公告：'+(rows[0].noticeName||rows[0].title||'')}
       else for(var i=rows.length-1;i>=0;i--){var r=rows[i];if(state.seen[r.id])continue;state.seen[r.id]=1;
-        var title=r.noticeName||r.title||'';var text=title+' '+String(r.content||r.noticeContent||'').replace(/<[^>]*>/g,'');
+        var title=decodeEnt(r.noticeName||r.title||'');var text=title+' '+decodeEnt(String(r.content||r.noticeContent||'').replace(/<[^>]*>/g,''));
         log('新公告 '+title);$('noticeBar').textContent='公告：'+title;await push('无忧新公告 '+title,'https://m.shengqingqy.cn/#/pages/notice');
-        var kw=$('noticeKeyword').value.trim();
+        var kw=decodeEnt($('noticeKeyword').value).trim();
         if(kw&&text.indexOf(kw)<0){log('公告不含关键词「'+kw+'」，只推送不锁单');continue}
         var names=[],m,re=/《([^》]{1,40})》/g;
-        while((m=re.exec(text))!==null){if(names.indexOf(m[1])<0)names.push(m[1])}
+        while((m=re.exec(text))!==null){var nn=m[1].trim();if(nn&&names.indexOf(nn)<0)names.push(nn)}
         if(kw&&names.indexOf(kw)<0)names.push(kw);
         if(!names.length){log('公告没解析到藏品名，只推送不锁单');continue}
         var hard=parseFloat($('noticeHardCap').value);
