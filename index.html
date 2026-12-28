@@ -267,15 +267,50 @@ async function login(acc){
   try{return await acc._loginP}finally{acc._loginP=null}
 }
 async function payTypes(acc){var j=await api(acc,'GET','pay/getPayType',{});log(mask(acc.phone)+' 支付方式 '+JSON.stringify(j).slice(0,300));var list=(j.data||j.rows||[]);var hf=list.find(function(x){return /汇付/.test(x.name||x.payName||'')});return hf?hf.id:(list[0]&&list[0].id)}
+function rowsOf(j){var r=j&&j.rows||(j&&j.data&&(j.data.rows||j.data.list||j.data.records))||(Array.isArray(j&&j.data)?j.data:null)||(j&&j.list)||[];return Array.isArray(r)?r:[]}
+function rowName(x){return x&&(x.name||x.productName||x.nftName||x.title||x.goodsName)||''}
+function rowPrice(x){var v=Number(x&&(x.price!=null?x.price:(x.salePrice!=null?x.salePrice:x.minPrice)));return v>0?v:null}
+function rowProductId(x){return x&&(x.productId!=null?x.productId:(x.marketProductId!=null?x.marketProductId:(x.goodsId!=null?x.goodsId:null)))}
+var floorLogAt={};
+function floorLog(key,msg){var now=Date.now();if(!floorLogAt[key]||now-floorLogAt[key]>5000){floorLogAt[key]=now;log(msg)}}
 async function findProduct(acc,name){
-  var tries=[['GET','market/app/market/list',{pageNum:1,pageSize:100,sortType:1,status:1,type:1}]];
-  for(var i=0;i<tries.length;i++){var j=await api(acc,tries[i][0],tries[i][1],tries[i][2]);var rows=j.rows||(j.data&&(j.data.rows||j.data.list||j.data))||[];if(Array.isArray(rows)){var hit=rows.find(function(x){return (x.name||x.productName||x.title)===name});if(hit)return hit;log('市场列表 '+rows.length+' 条未精确匹配 '+name)}else log('市场列表响应 '+JSON.stringify(j).slice(0,200))}
-  return null;
+  /* 编号列表页 v 初始 {pageNum:1,pageSize:20,type:"1",key:"",status:"",sortType:4}，再赋 productId=query.id、type=query.type。
+     市场发现先按寄售列表形态拉，再兜底旧参数；命中行 id 是挂单id，必须取 productId。 */
+  var bases=[{pageSize:100,sortType:1,status:'',type:1,key:''},{pageSize:100,sortType:1,status:1,type:1}];
+  for(var b=0;b<bases.length;b++){
+    for(var page=1;page<=5;page++){
+      var params=Object.assign({pageNum:page},bases[b]);
+      var j=await api(acc,'GET','market/app/market/list',params);var rows=rowsOf(j);
+      log('findProduct 查询 '+JSON.stringify(params)+' 返回'+rows.length+'条'+(rows[0]?' 首行 '+JSON.stringify(rows[0]).slice(0,300):' 响应 '+JSON.stringify(j).slice(0,200)));
+      var hit=rows.find(function(x){return rowName(x)===name});
+      if(hit){log('findProduct 命中 '+name+' productId='+rowProductId(hit)+' 挂单id='+hit.id);return hit}
+      if(rows.length<100)break;
+    }
+  }
+  log('市场列表未精确匹配 '+name);return null;
 }
-async function floorPrice(acc,productId){
-  var j=await api(acc,'GET','market/app/market/list',{productId:productId,pageNum:1,pageSize:100,status:0,payType:-1});
-  var rows=j.rows||(j.data&&(j.data.rows||j.data.list))||[];var prices=rows.map(function(x){return Number(x.price||x.salePrice)}).filter(function(x){return x>0});
-  return prices.length?Math.min.apply(null,prices):null;
+async function floorPrice(acc,productId,name){
+  /* 对齐编号列表：寄售 tab ut.s(v)，v={productId,type,key:"",status:"",sortType,pageNum,pageSize}，价格升序 sortType=1；
+     批量弹窗 at() 复制 v 后 pageSize=100、status=0、payType=已选或-1。依次试两形态+type空。 */
+  var tries=[
+    {productId:productId,pageNum:1,pageSize:100,type:1,key:'',status:0,sortType:1,payType:-1},
+    {productId:productId,pageNum:1,pageSize:20,type:1,key:'',status:'',sortType:1},
+    {productId:productId,pageNum:1,pageSize:100,type:'',key:'',status:0,sortType:1,payType:-1}
+  ];
+  for(var i=0;i<tries.length;i++){
+    var params=tries[i];var j=await api(acc,'GET','market/app/market/list',params);var rows=rowsOf(j);
+    floorLog('floor'+productId+i,'地板查询 '+JSON.stringify(params)+' 返回'+rows.length+'条'+(rows[0]?' 首行 '+JSON.stringify(rows[0]).slice(0,300):' 响应 '+JSON.stringify(j).slice(0,200)));
+    var matched=rows.filter(function(x){
+      if(name&&rowName(x)&&rowName(x)!==name)return false;
+      var pid=rowProductId(x);if(pid!=null&&String(pid)!==String(productId))return false;
+      return rowPrice(x)!=null;
+    });
+    var buyable=matched.filter(function(x){return x.status==null||String(x.status)==='0'}).map(rowPrice);
+    if(buyable.length)return Math.min.apply(null,buyable);
+    var prices=matched.map(rowPrice);
+    if(prices.length)return Math.min.apply(null,prices);
+  }
+  return null;
 }
 async function payOrder(acc,info,payMethod){
   var mode=document.querySelector('input[name=payMode]:checked').value;
@@ -293,7 +328,7 @@ async function payOrder(acc,info,payMethod){
 async function grab(acc,name,maxPrice,count,mode){mode=mode||$('grabMode').value;
   if(!acc.token)await login(acc);if(!acc.token)return;
   var prod=await findProduct(acc,name);if(!prod){log(mask(acc.phone)+' 未找到藏品 '+name);return}
-  var productId=prod.id||prod.productId;var payMethod=await payTypes(acc);
+  var productId=rowProductId(prod)||prod.id;var payMethod=await payTypes(acc);
   log(mask(acc.phone)+' 开始锁单 '+(mode==='quick'?'快捷下单':'批量下单')+' '+name+' id='+productId+' 最高价'+maxPrice+' 数量'+count+' payMethod='+payMethod);
   var done=false,bought=0,inFlight=0,lastFloorLog=0;
   async function worker(){
@@ -304,7 +339,7 @@ async function grab(acc,name,maxPrice,count,mode){mode=mode||$('grabMode').value
         if(remain<=0){await sleep(grabInterval());continue}
         var j,unitPrice=Number(maxPrice);
         if(mode==='quick'){
-          var fl=await floorPrice(acc,productId);
+          var fl=await floorPrice(acc,productId,name);
           if(!fl||(Number(maxPrice)>0&&fl>Number(maxPrice))){if(Date.now()-lastFloorLog>5000){lastFloorLog=Date.now();log(mask(acc.phone)+' 快捷等待 地板'+(fl||'无挂单')+' 最高价'+maxPrice)}await sleep(grabInterval());continue}
           unitPrice=fl;qtyOnce=1;
           if(bought+inFlight>=Number(count)){await sleep(grabInterval());continue}
@@ -362,7 +397,7 @@ async function noticeLoop(){
         for(var ni=0;ni<names.length;ni++){var name=names[ni];
           var accs=enabledAccs();
           for(var a=0;a<accs.length;a++){var acc=accs[a];if(!acc.token)await login(acc);var prod=await findProduct(acc,name);if(!prod){await push('无忧公告藏品未找到 '+name);continue}
-            var fl=await floorPrice(acc,prod.id||prod.productId);if(!fl){await push('无忧公告藏品无挂单地板 '+name);continue}
+            var fl=await floorPrice(acc,rowProductId(prod)||prod.id,name);if(!fl){await push('无忧公告藏品无挂单地板 '+name);continue}
             var cap=Math.floor(fl*1.15*100)/100;
             if(hard>0&&cap>hard){cap=hard;log('公告锁单价受硬上限限制 ¥'+hard)}
             log('公告锁单 '+name+' 地板'+fl+' 上限'+cap);grab(acc,name,cap,$('noticeNum').value||1,$('grabMode').value);
@@ -435,7 +470,7 @@ async function fetchMarketGoods(force){
     if(page===1)log('选藏品市场列表 '+rows.length+'条 字段样例 '+JSON.stringify(rows[0]).slice(0,300));
     totalRows+=rows.length;
     rows.forEach(function(x){var n=goodsNameOf(x);if(!n)return;
-      if(!map[n]){map[n]={name:n,limit:null,floor:null,count:0};order.push(n)}
+      if(!map[n]){map[n]={name:n,limit:null,floor:null,count:0,productId:rowProductId(x)};order.push(n)}
       map[n].count++;
       var lim=goodsLimit(x),fl=goodsFloor(x);
       if(lim!=null&&(map[n].limit==null||lim<map[n].limit))map[n].limit=lim;
@@ -461,7 +496,7 @@ function renderGoodsList(){
       var price=g.limit!=null?g.limit:g.floor;
       if(price!=null){$('maxPrice').value=price;syncStPrice()}
       save();$('goodsModal').className='modal';
-      log('已选藏品 '+g.name+(price!=null?(' '+(g.limit!=null?'限价':'最低')+'¥'+price+' 已填最高单价'):' 限价查不到，最高单价手动填'));
+      log('已选藏品 '+g.name+' productId='+g.productId+(price!=null?(' '+(g.limit!=null?'限价':'最低')+'¥'+price+' 已填最高单价'):' 限价查不到，最高单价手动填'));
     };
     box.appendChild(b);
   });
