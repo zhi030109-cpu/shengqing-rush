@@ -625,22 +625,35 @@ function pickGrabSet(sets,card){
   ||sets.find(function(rs){var t=setText(rs);return t.indexOf('后羿')>=0&&t.indexOf(card)>=0})
   ||null;
 }
+async function walletMatIds(acc,keyword,need){
+ var page=1,ids=[];
+ while(page<=60&&ids.length<need){
+  var j=await api(acc,'GET','product/app/member/nft/list',{pageNum:page,pageSize:100});
+  var rows=j.rows||(j.data&&(j.data.rows||j.data.list))||[];
+  if(!isOk(j)){log(mask(acc.phone)+' 藏品列表查材料失败 '+(j.msg||''));break}
+  rows.forEach(function(x){if(objName(x).indexOf(keyword)>=0&&x.id)ids.push(x.id)});
+  if(!rows.length||page*100>=(j.total||0))break;
+  page++;
+ }
+ log(mask(acc.phone)+' 藏品列表「'+keyword+'」编号'+ids.length+'个 需要'+need);
+ return ids;
+}
 async function buildWill(acc,rs,keyword,need){
- var mj=await api(acc,'GET','activity/app/new/compose/getMyConsumeInfo',{ruleSetId:rs.ruleSetId});
- log(mask(acc.phone)+' 我的材料(ruleSetId='+rs.ruleSetId+') code='+(mj&&mj.code)+' '+JSON.stringify(mj&&mj.data||{}).slice(0,300));
- var will=[],total=0;
+ var mj=await api(acc,'GET','activity/app/new/compose/append/consume/info/'+rs.ruleSetId,{});
+ log(mask(acc.phone)+' 我的材料(append/consume/info/'+rs.ruleSetId+') code='+(mj&&mj.code)+' '+(mj.msg||'')+' '+JSON.stringify(mj&&mj.data||{}).slice(0,300));
+ var will=[];
  for(var i=0;i<rs.mats.length;i++){
   var m=rs.mats[i],want=m.needNum||m.number||need;
-  var ids=collectMatIds(mj,objName(m)||keyword,m.productId||m.consumeProductId);
+  var ids=collectMatIds(mj,objName(m)||keyword,m.productNftId||m.productId);
   if(ids.length<want&&keyword)ids=collectMatIds(mj,keyword,null);
   log(mask(acc.phone)+' 材料「'+(objName(m)||keyword)+'」编号'+ids.length+'个 需要'+want);
+  if(ids.length<want){ids=await walletMatIds(acc,keyword||objName(m),want)}
   if(ids.length<want)return null;
-  will.push({productId:m.productId||m.consumeProductId||'',relationId:m.relationId||m.id||'',tag:m.tag||objName(m)||keyword,memberNftIds:ids.slice(0,want),number:want,consumeNum:want});
-  total+=want;
+  will.push({productId:m.productNftId||m.productId||'',relationId:m.productId||m.relationId||m.id||'',tag:m.tag||objName(m)||keyword,memberNftIds:ids.slice(0,want),number:want,consumeNum:want});
  }
  if(!will.length){
   var ids2=collectMatIds(mj,keyword,null);
-  log(mask(acc.phone)+' 材料「'+keyword+'」编号'+ids2.length+'个 需要'+need);
+  if(ids2.length<need)ids2=await walletMatIds(acc,keyword,need);
   if(ids2.length<need)return null;
   will=[{productId:'',relationId:'',tag:keyword,memberNftIds:ids2.slice(0,need),number:need,consumeNum:need}];
  }
@@ -652,7 +665,7 @@ async function doComposeOnce(acc,ruleSetId,will,label){
  log(mask(acc.phone)+' '+label+' prepare code='+(pj&&pj.code)+' '+(pj.msg||''));
  if(!rc)return {ok:false,msg:pj.msg||'prepare无randomCode'};
  var payMethod=acc._payMethod||'';if(!payMethod){try{payMethod=await payTypes(acc);acc._payMethod=payMethod}catch(e){}}
- var cj=await api(acc,'POST','activity/app/new/compose/composeTo',{ruleSetId:ruleSetId,score:'',willConsumes:will,payMethod:payMethod,randomCode:rc,captcha_ticket:'',captcha_randstr:''});
+ var cj=await api(acc,'POST','activity/app/new/compose/composeTo',{ruleSetId:ruleSetId,willConsumes:will,randomCode:rc,captcha_ticket:'',captcha_randstr:''});
  log(mask(acc.phone)+' '+label+'返回 '+JSON.stringify(cj).slice(0,300));
  return {ok:isOk(cj),j:cj,msg:cj.msg||''};
 }
