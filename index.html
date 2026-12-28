@@ -202,7 +202,7 @@ async function api(acc,method,path,params){
   var opt={method:method,headers:headers};
   if(method==='GET'){url+='?'+Object.keys(body).map(function(k){return k+'='+encodeURIComponent(body[k])}).join('&')}
   else opt.body=JSON.stringify(body);
-  var r=await fetch(url,opt);var t=await r.text();var j;try{j=JSON.parse(t)}catch(e){j={code:r.status,msg:t.slice(0,200)}}
+  var r;try{r=await fetch(url,opt)}catch(e){e.reqInfo=method+' '+path+' '+JSON.stringify(params||{});throw e}var t=await r.text();var j;try{j=JSON.parse(t)}catch(e){j={code:r.status,msg:t.slice(0,200)}}
   return j;
 }
 function isOk(j){return j&&(j.code===200||j.status===200)}
@@ -464,7 +464,10 @@ async function fetchMarketGoods(force){
   if(!acc.token)throw new Error('账号未登录，先在设置页测登录成功再选藏品');
   var map={},order=[],totalRows=0,lastMsg='';
   for(var page=1;page<=5;page++){
-    var j=await api(acc,'GET','market/app/market/list',{pageNum:page,pageSize:100,sortType:1,status:1,type:1});
+    if(page>1)await sleep(300);
+    var reqParams={pageNum:page,pageSize:100,sortType:1,status:'',type:1,key:''};
+    var j;try{j=await api(acc,'GET','market/app/market/list',reqParams)}
+    catch(e){log('选藏品请求失败 '+e.reqInfo+' '+e.message+'，1.5秒后重试一次');await sleep(1500);j=await api(acc,'GET','market/app/market/list',reqParams)}
     var rows=j.rows||(j.data&&(j.data.rows||j.data.list||j.data))||[];
     if(!Array.isArray(rows)||!rows.length){lastMsg=(j&&j.msg)||'';if(page===1)log('选藏品市场列表无数据 '+JSON.stringify(j).slice(0,250));break}
     if(page===1)log('选藏品市场列表 '+rows.length+'条 字段样例 '+JSON.stringify(rows[0]).slice(0,300));
@@ -505,11 +508,11 @@ async function openGoodsPicker(){
   $('goodsModal').className='modal on';
   $('goodsList').innerHTML='<div class="empty">加载中…</div>';
   try{await fetchMarketGoods(false);renderGoodsList()}
-  catch(e){$('goodsList').innerHTML='<div class="empty">加载失败，点刷新重试</div>';log('市场藏品检测失败：'+e.message)}
+  catch(e){$('goodsList').innerHTML='<div class="empty">加载失败，点刷新重试</div>';log('市场藏品检测失败：'+(e.reqInfo?e.reqInfo+' ':'')+e.message)}
 }
 $('btnPickGoods').onclick=openGoodsPicker;
 $('btnGoodsClose').onclick=function(){$('goodsModal').className='modal'};
-$('btnGoodsRefresh').onclick=async function(){$('goodsList').innerHTML='<div class="empty">加载中…</div>';try{await fetchMarketGoods(true);renderGoodsList();log('市场藏品已刷新 '+marketGoods.length+'个')}catch(e){log('市场藏品刷新失败：'+e.message)}};
+$('btnGoodsRefresh').onclick=async function(){$('goodsList').innerHTML='<div class="empty">加载中…</div>';try{await fetchMarketGoods(true);renderGoodsList();log('市场藏品已刷新 '+marketGoods.length+'个')}catch(e){log('市场藏品刷新失败：'+(e.reqInfo?e.reqInfo+' ':'')+e.message)}};
 $('goodsModal').onclick=function(e){if(e.target===$('goodsModal'))$('goodsModal').className='modal'};
 $('maxPrice').addEventListener('input',syncStPrice);
 
