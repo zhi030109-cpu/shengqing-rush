@@ -86,7 +86,7 @@ button:disabled{opacity:.45}
 <label class="tip" style="display:block">间隔ms<input id="grabInterval" inputmode="numeric" placeholder="间隔ms" value="200"></label>
 <p class="lbl">抢购模式</p>
 <select id="grabMode"><option value="batch" selected>批量购买（市场批量锁单，超量自动分轮买满停）</option><option value="quick">快捷下单（市场快捷购买，逐件锁）</option></select>
-<p class="tip">2路连打，间隔按上面ms，报频繁/Failed to fetch不退避，按设定间隔继续连打。批量单次最多10件，数量超10自动分轮，买满即停。选藏品点开才拉市场列表（防频繁），之后每10分钟自动刷新，点刷新立即读取市场；点选自动填藏品名和限价/最低价到最高单价。</p>
+<p class="tip">2路连打，间隔按上面ms，报频繁/Failed to fetch全号共用退避2秒。批量单次最多10件，数量超10自动分轮，买满即停。选藏品点开才拉市场列表（防频繁），之后每10分钟自动刷新，点刷新立即读取市场；点选自动填藏品名和限价/最低价到最高单价。</p>
 </section>
 <section>
 <h2>支付（汇付）</h2>
@@ -192,11 +192,18 @@ function sleep(ms){return new Promise(function(r){setTimeout(r,ms)})}
 function mask(p){return p?p.slice(0,3)+'****'+p.slice(-4):''}
 function enabledAccs(){return state.accounts.filter(function(a){return a.enabled!==false})}
 function grabInterval(){return Math.max(50,parseInt($('grabInterval').value)||200)}
-/* 市场捡漏：频繁/Failed to fetch不退避，按设定间隔继续连打；抢合逻辑不变 */
+/* 市场捡漏：频繁/Failed to fetch全号共用退避2秒；抢合不走此冷却、频繁不退避 */
 function isFrequentMsg(m){return /频繁|too many/i.test(String(m||''))}
 function isFetchErr(e){return /Failed to fetch|NetworkError|Load failed/i.test(String(e&&e.message||e||''))}
-var marketNoBackoffLogAt={};
-function logMarketNoBackoff(acc,why){var key=(acc?acc.phone:'')+'|'+why,now=Date.now();if(marketNoBackoffLogAt[key]&&now-marketNoBackoffLogAt[key]<5000)return;marketNoBackoffLogAt[key]=now;log((acc?mask(acc.phone)+' ':'')+why+'，不退避继续连打')}
+var marketCooldownUntil=0,marketCooldownLogAt={};
+function tripMarketCooldown(acc,why){
+  var now=Date.now();marketCooldownUntil=Math.max(marketCooldownUntil,now+2000);
+  var key=(acc?acc.phone:'')+'|'+why;
+  if(!marketCooldownLogAt[key]||now-marketCooldownLogAt[key]>=2000){marketCooldownLogAt[key]=now;log((acc?mask(acc.phone)+' ':'')+why+'，全号退避2秒')}
+}
+async function waitMarketCooldown(){
+  while(state.running&&Date.now()<marketCooldownUntil)await sleep(Math.min(200,marketCooldownUntil-Date.now()));
+}
 function setStatus(t){var e=$('stState');if(e)e.textContent=t}
 function setLocked(t){var e=$('stLocked');if(e)e.textContent=t}
 function syncStPrice(){var e=$('stPrice');if(e)e.textContent=$('maxPrice').value?('¥'+$('maxPrice').value):'-'}
@@ -315,19 +322,20 @@ async function findProduct(acc,name){
   for(var b=0;b<bases.length;b++){
     var totalRows=0,serverTotal=0,firstPageSize=0;
     for(var page=1;page<=100;page++){
+      await waitMarketCooldown();
       if(!state.running)return null;
       var params=Object.assign({pageNum:page},bases[b]);
       var j;
       try{j=await api(acc,'GET','market/app/market/list',params,10000)}
       catch(e){
-        if(isFetchErr(e)){logMarketNoBackoff(acc,'找藏品网络错误 '+e.message);if(!state.running)return null;await sleep(grabInterval());page--;continue}
+        if(isFetchErr(e)){tripMarketCooldown(acc,'找藏品网络错误 '+e.message);if(!state.running)return null;await waitMarketCooldown();page--;continue}
         errRetry++;
         log(mask(acc.phone)+' 找藏品失败('+errRetry+'/6) '+e.message+(errRetry<6?'，按设定间隔重试':'，本轮放弃稍后整轮重试'));
         if(errRetry>=6)return null;
         await sleep(grabInterval());page--;continue;
       }
       var rows=rowsOf(j);
-      if(isFrequentMsg(j.msg)){logMarketNoBackoff(acc,'市场列表访问频繁');if(!state.running)return null;await sleep(grabInterval());page--;continue}
+      if(isFrequentMsg(j.msg)){tripMarketCooldown(acc,'市场列表访问频繁');if(!state.running)return null;await waitMarketCooldown();page--;continue}
       log('findProduct 查询 '+JSON.stringify(params)+' 返回'+rows.length+'条'+(rows[0]?' 首行 '+JSON.stringify(rows[0]).slice(0,300):' 响应 '+JSON.stringify(j).slice(0,200)));
       var hit=rows.find(function(x){return normName(rowName(x))===normName(name)});
       if(hit){log('findProduct 命中 '+name+' productId='+rowProductId(hit)+' 挂单id='+hit.id);return hit}
@@ -350,11 +358,12 @@ async function floorPrice(acc,productId,name){
     {productId:productId,pageNum:1,pageSize:100,type:'',key:'',status:0,sortType:1,payType:-1}
   ];
   for(var i=0;i<tries.length;i++){
+    await waitMarketCooldown();
     var params=tries[i];var j;
     try{j=await api(acc,'GET','market/app/market/list',params,10000)}
-    catch(e){floorLog('floorErr'+productId,mask(acc.phone)+' 地板查询失败 '+e.message+'，不退避按设定间隔重试');logMarketNoBackoff(acc,'地板查询网络错误');return null}
+    catch(e){if(isFetchErr(e))tripMarketCooldown(acc,'地板查询网络错误 '+e.message);else floorLog('floorErr'+productId,mask(acc.phone)+' 地板查询失败 '+e.message);return null}
     var rows=rowsOf(j);
-    if(isFrequentMsg(j.msg)){logMarketNoBackoff(acc,'地板查询访问频繁');return null}
+    if(isFrequentMsg(j.msg)){tripMarketCooldown(acc,'地板查询访问频繁');return null}
     floorLog('floor'+productId+i,'地板查询 '+JSON.stringify(params)+' 返回'+rows.length+'条'+(rows[0]?' 首行 '+JSON.stringify(rows[0]).slice(0,300):' 响应 '+JSON.stringify(j).slice(0,200)));
     var matched=rows.filter(function(x){
       if(name&&rowName(x)&&normName(rowName(x))!==normName(name))return false;
@@ -435,6 +444,8 @@ async function grab(acc,name,maxPrice,count,mode){mode=mode||$('grabMode').value
   var lastFloorLog=0;
   async function worker(){
     while(state.running&&!done){
+      await waitMarketCooldown();
+      if(!state.running||done)break;
       var qtyOnce=0,reserved=false;
       try{
         var remain=Number(count)-bought-inFlight;
@@ -471,10 +482,10 @@ async function grab(acc,name,maxPrice,count,mode){mode=mode||$('grabMode').value
           await sleep(grabInterval());continue;
         }
         var msg=j.msg||JSON.stringify(j).slice(0,150);
-        if(isFrequentMsg(msg)){logMarketNoBackoff(acc,'访问频繁');await sleep(grabInterval());continue}
+        if(isFrequentMsg(msg)){tripMarketCooldown(acc,'访问频繁');await waitMarketCooldown();continue}
         if(j.code===401){acc.token='';await login(acc);continue}
         log(mask(acc.phone)+' 锁单失败 '+msg);
-      }catch(e){if(reserved){inFlight-=qtyOnce;reserved=false}if(isFetchErr(e))logMarketNoBackoff(acc,'网络错误 '+e.message);else log(mask(acc.phone)+' 网络错误 '+e.message)}
+      }catch(e){if(reserved){inFlight-=qtyOnce;reserved=false}if(isFetchErr(e)){tripMarketCooldown(acc,'网络错误 '+e.message);await waitMarketCooldown()}else log(mask(acc.phone)+' 网络错误 '+e.message)}
       await sleep(grabInterval());
     }
   }
@@ -483,10 +494,11 @@ async function grab(acc,name,maxPrice,count,mode){mode=mode||$('grabMode').value
 }
 async function noticeLoop(){
   while(state.running&&$('noticeOn').checked){
+    await waitMarketCooldown();
     var noticeWaitMs=Math.max(2,Number($('noticeInterval').value)||5)*1000;
     try{
       var j=await api(null,'GET','system/notice/app/getNoticeAndTag',{pageNum:1,pageSize:15});
-      if(isFrequentMsg(j.msg)){logMarketNoBackoff(null,'公告轮询访问频繁');await sleep(noticeWaitMs);continue}
+      if(isFrequentMsg(j.msg)){tripMarketCooldown(null,'公告轮询访问频繁');await waitMarketCooldown();await sleep(noticeWaitMs);continue}
       var rows=j.rows||(j.data&&j.data.rows)||[];
       if(!state.noticeBase){rows.forEach(function(r){state.seen[r.id]=1});state.noticeBase=true;log('公告基线 '+rows.length+' 条');if(rows[0])$('noticeBar').textContent='公告：'+(rows[0].noticeName||rows[0].title||'')}
       else for(var i=rows.length-1;i>=0;i--){var r=rows[i];if(state.seen[r.id])continue;state.seen[r.id]=1;
@@ -509,7 +521,7 @@ async function noticeLoop(){
           }
         }
       }
-    }catch(e){if(isFetchErr(e)){logMarketNoBackoff(null,'公告轮询网络错误 '+e.message)}else log('公告轮询错误 '+e.message)}
+    }catch(e){if(isFetchErr(e)){tripMarketCooldown(null,'公告轮询网络错误 '+e.message);await waitMarketCooldown()}else log('公告轮询错误 '+e.message)}
     await sleep(noticeWaitMs);
   }
 }
