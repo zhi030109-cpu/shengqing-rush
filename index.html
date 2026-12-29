@@ -381,10 +381,7 @@ async function payOrderInner(acc,info,payMethod){
 }
 async function grab(acc,name,maxPrice,count,mode){mode=mode||$('grabMode').value;
   var attempts=0,bought=0,inFlight=0,lastFloor=null,phase='准备中',done=false;
-  var heartbeat=setInterval(function(){
-    if(!state.running||done){clearInterval(heartbeat);return}
-    log(mask(acc.phone)+' 心跳 '+(mode==='quick'?'快捷下单':'批量下单')+' '+phase+' 尝试'+attempts+'次 地板'+(lastFloor||'未查到')+' 最高价'+maxPrice+' 已买'+bought+'/'+count+(inFlight?' 在途'+inFlight:''));
-  },5000);
+  state.grabInfo={phone:acc.phone,mode:mode,get phase(){return phase},get attempts(){return attempts},get floor(){return lastFloor},maxPrice:maxPrice,get bought(){return bought},count:count,get inFlight(){return inFlight}};
   try{
   if(!acc.token)await login(acc);if(!acc.token)return;
   var prod=await findProduct(acc,name);if(!prod){log(mask(acc.phone)+' 未找到藏品 '+name);return}
@@ -440,7 +437,7 @@ async function grab(acc,name,maxPrice,count,mode){mode=mode||$('grabMode').value
     }
   }
   await Promise.all([worker(),worker()]);
-  }finally{clearInterval(heartbeat)}
+  }finally{}
 }
 async function noticeLoop(){
   while(state.running&&$('noticeOn').checked){
@@ -494,11 +491,14 @@ $('btnStart').onclick=async function(){if(state.running){log('已在运行，先
   var name=$('goodsName').value.trim();
   if(!name&&!$('noticeOn').checked){log('填藏品名或开公告监控');return}
   if(name&&!(parseFloat($('maxPrice').value)>0)){log('填最高单价，或点选藏品自动填限价');return}
-  state.running=true;state.noticeBase=false;setStatus($('noticeOn').checked&&!name?'盯公告中':'捡漏中');setLocked('0/'+($('num').value||1));syncStPrice();log('开始 '+accs.length+'个账号 间隔'+grabInterval()+'ms');
+  state.running=true;state.noticeBase=false;state.grabInfo=null;setStatus($('noticeOn').checked&&!name?'盯公告中':'捡漏中');setLocked('0/'+($('num').value||1));syncStPrice();log('开始 '+accs.length+'个账号 间隔'+grabInterval()+'ms');
+  var hbStart=Date.now();
+  var hbFn=function(){if(!state.running){clearInterval(state.hbTimer);return}var g=state.grabInfo;log('心跳 运行'+Math.round((Date.now()-hbStart)/1000)+'秒 '+(g?(mask(g.phone)+' '+(g.mode==='quick'?'快捷下单':'批量下单')+' '+g.phase+' 尝试'+g.attempts+'次 地板'+(g.floor||'未查到')+' 最高价'+g.maxPrice+' 已买'+g.bought+'/'+g.count+(g.inFlight?' 在途'+g.inFlight:'')):($('noticeOn').checked&&!name?'盯公告中 等新公告':'准备中 登录/找藏品')))};
+  hbFn();clearInterval(state.hbTimer);state.hbTimer=setInterval(hbFn,5000);
   if($('noticeOn').checked)noticeLoop();
   if(name)for(var i=0;i<accs.length;i++)grab(accs[i],name,$('maxPrice').value,$('num').value||1,$('grabMode').value);
 };
-$('btnStop').onclick=function(){state.running=false;setStatus('未开始');log('已停止')};
+$('btnStop').onclick=function(){state.running=false;clearInterval(state.hbTimer);setStatus('未开始');log('已停止')};
 $('btnOpenPay').onclick=function(){var u=$('payLinkBox').value.trim();if(u)window.open(u,'_blank');else log('没有支付链接（自动支付单无链接，去App订单核对）')};
 $('btnCopyPay').onclick=async function(){var u=$('payLinkBox').value.trim();if(!u){log('没有可复制的链接');return}try{await navigator.clipboard.writeText(u);log('支付链接已复制')}catch(e){$('payLinkBox').select();log('复制失败，长按链接手动复制')}};
 $('btnCancelOrder').onclick=async function(){
