@@ -701,6 +701,7 @@ if(tg)tg.onclick=function(){var l=document.getElementById('log');var hide=l.styl
 /* 定时抢合《无忧归来》：武装时选金凤报喜×108+传奇·赤阳弓×1编号缓存，到点2路200ms连打频繁不退避 */
 var composeJobs=[],composeStop=false,composeTimer=null;
 function cstat(t){var e=$('composeStat');if(e)e.textContent=t;log(t)}
+async function composeApi(acc,method,path,body){var j=await composeApi(acc,method,path,body||{});if(j&&(j.code===401||j.code==='401')){log(mask(acc.phone)+' code=401 自动重登重试一次');acc.token='';await login(acc);if(acc.token)j=await composeApi(acc,method,path,body||{})}return j}
 function deepFind(o,fn,depth){if(!o||depth>8)return null;if(fn(o))return o;if(Array.isArray(o)){for(var i=0;i<o.length;i++){var r=deepFind(o[i],fn,depth+1);if(r)return r}}else if(typeof o==='object'){for(var k in o){var r2=deepFind(o[k],fn,depth+1);if(r2)return r2}}return null}
 function objName(o){if(!o||typeof o!=='object')return '';var v=o.name||o.productName||o.nftName||o.goodsName||o.title||o.tag||o.consumeName||o.materialName||o.collectionName||o.productTitle||o.nftTitle||o.goodsTitle||o.seriesName||o.workName||o.itemName;if(v)return String(v);var nest=o.product||o.nft||o.goods||o.collection||o.work||o.item;if(nest&&typeof nest==='object')return objName(nest);return ''}
 function collectMatIds(j,keyword,productId){
@@ -723,7 +724,7 @@ async function discoverCompose(acc,keyword,inputId){
  if(id)return id;
  var paths=['activity/app/new/compose/list','activity/app/new/compose/activeComposeList','activity/app/new/compose/getList','activity/app/new/compose/activeCompose','activity/app/new/compose/pageList'];
  for(var i=0;i<paths.length;i++){
-  try{var j=await api(acc,'GET',paths[i],{pageNum:1,pageSize:50});
+  try{var j=await composeApi(acc,'GET',paths[i],{pageNum:1,pageSize:50});
    log('查活动 '+paths[i]+' code='+(j&&j.code)+' '+(j&&j.msg||''));
    var hit=deepFind(j,function(o){return o&&typeof o==='object'&&JSON.stringify(o).indexOf(keyword)>=0&&(o.composeId||o.activeId||o.id)});
    if(hit){var cid=hit.composeId||hit.activeId||hit.id;log('找到活动ID('+keyword+') '+cid);return String(cid)}
@@ -732,13 +733,13 @@ async function discoverCompose(acc,keyword,inputId){
  return '';
 }
 async function loadRuleSets(acc,cid,label){
- var dj=await api(acc,'GET','activity/app/new/compose/activeCompose/'+cid,{});
+ var dj=await composeApi(acc,'GET','activity/app/new/compose/activeCompose/'+cid,{});
  log(mask(acc.phone)+' '+label+'活动详情 code='+(dj&&dj.code)+' '+JSON.stringify(dj&&dj.data||{}).slice(0,400));
  var sets=(dj.data&&dj.data.activeRuleSets)||[];
  var out=[];
  for(var i=0;i<sets.length;i++){
   var ruleSetId=sets[i].ruleSetId||sets[i].id;if(!ruleSetId)continue;
-  var rj=await api(acc,'GET','activity/app/new/compose/activeRuleSet/'+ruleSetId,{});
+  var rj=await composeApi(acc,'GET','activity/app/new/compose/activeRuleSet/'+ruleSetId,{});
   log(mask(acc.phone)+' 规则'+ruleSetId+' code='+(rj&&rj.code)+' '+JSON.stringify(rj&&rj.data||{}).slice(0,400));
   out.push({ruleSetId:ruleSetId,set:sets[i],data:rj.data||{},mats:(rj.data&&rj.data.consumeMaterials)||[]});
  }
@@ -761,7 +762,7 @@ function pickGrabSet(sets,mat1,mat2){
 async function fetchAllWallet(acc){
  var page=1,all=[],total=null;
  while(page<=200){
-  var j=await api(acc,'GET','product/app/member/nft/list',{pageNum:page,pageSize:100});
+  var j=await composeApi(acc,'GET','product/app/member/nft/list',{pageNum:page,pageSize:100});
   var rows=j.rows||(j.data&&(j.data.rows||j.data.list||j.data.records))||(Array.isArray(j.data)?j.data:[]);
   if(!isOk(j)){log(mask(acc.phone)+' 藏品列表失败 第'+page+'页 code='+(j&&j.code)+' '+(j.msg||JSON.stringify(j).slice(0,150)));break}
   var t=(j.total!=null?j.total:(j.data&&j.data.total!=null?j.data.total:null));
@@ -788,7 +789,7 @@ async function walletMatIds(acc,keyword,need){
  return ids;
 }
 async function buildWill(acc,rs,expected){
- var mj=await api(acc,'GET','activity/app/new/compose/append/consume/info/'+rs.ruleSetId,{});
+ var mj=await composeApi(acc,'GET','activity/app/new/compose/append/consume/info/'+rs.ruleSetId,{});
  log(mask(acc.phone)+' 我的材料(append/consume/info/'+rs.ruleSetId+') code='+(mj&&mj.code)+' '+(mj.msg||'')+' '+JSON.stringify(mj&&mj.data||{}).slice(0,300));
  var will=[],used={};
  function take(ids,want){var out=[];for(var i=0;i<ids.length&&out.length<want;i++){if(!used[ids[i]]){used[ids[i]]=1;out.push(ids[i])}}return out}
@@ -818,12 +819,12 @@ async function buildWill(acc,rs,expected){
  return will;
 }
 async function doComposeOnce(acc,ruleSetId,will,label){
- var pj=await api(acc,'POST','activity/app/new/compose/prepareToCompose',{ruleSetId:ruleSetId,willConsumes:will});
+ var pj=await composeApi(acc,'POST','activity/app/new/compose/prepareToCompose',{ruleSetId:ruleSetId,willConsumes:will});
  var rc=pj.data&&pj.data.randomCode;
  log(mask(acc.phone)+' '+label+' prepare code='+(pj&&pj.code)+' '+(pj.msg||''));
  if(!rc)return {ok:false,msg:pj.msg||'prepare无randomCode'};
  var payMethod=acc._payMethod||'';if(!payMethod){try{payMethod=await payTypes(acc);acc._payMethod=payMethod}catch(e){}}
- var cj=await api(acc,'POST','activity/app/new/compose/composeTo',{ruleSetId:ruleSetId,willConsumes:will,randomCode:rc,captcha_ticket:'',captcha_randstr:''});
+ var cj=await composeApi(acc,'POST','activity/app/new/compose/composeTo',{ruleSetId:ruleSetId,willConsumes:will,randomCode:rc,captcha_ticket:'',captcha_randstr:''});
  log(mask(acc.phone)+' '+label+'返回 '+JSON.stringify(cj).slice(0,300));
  return {ok:isOk(cj),j:cj,msg:cj.msg||''};
 }
@@ -832,7 +833,7 @@ async function armCompose(){
  var accs=enabledAccs();if(!accs.length){cstat('先在设置页添加账号');return}
  var expected=[{name:$('composeMat1').value.trim()||'金凤报喜',need:parseInt($('composeMat1Need').value)||108},{name:$('composeMat2').value.trim()||'传奇·赤阳弓',need:parseInt($('composeMat2Need').value)||1}];
  for(var ai=0;ai<accs.length;ai++){var acc=accs[ai];
-  if(!acc.token)await login(acc);if(!acc.token){log(mask(acc.phone)+' 登录失败跳过');continue}
+  log(mask(acc.phone)+' 武装前强制重登');acc.token='';await login(acc);if(!acc.token){log(mask(acc.phone)+' 登录失败跳过');continue}
   var cid=await discoverCompose(acc,'无忧归来','composeId');
   if(!cid){cstat(mask(acc.phone)+' 没查到抢合活动ID，把合成页链接id填抢合活动ID框再武装');continue}
   var sets=await loadRuleSets(acc,cid,'抢合');
