@@ -86,7 +86,7 @@ button:disabled{opacity:.45}
 <label class="tip" style="display:block">间隔ms<input id="grabInterval" inputmode="numeric" placeholder="间隔ms" value="200"></label>
 <p class="lbl">抢购模式</p>
 <select id="grabMode"><option value="batch" selected>批量购买（市场批量锁单，超量自动分轮买满停）</option><option value="quick">快捷下单（市场快捷购买，逐件锁）</option></select>
-<p class="tip">2路连打，间隔按上面ms，报频繁/Failed to fetch退避5秒。批量单次最多10件，数量超10自动分轮，买满即停。选藏品点开才拉市场列表（防频繁），点选自动填藏品名和限价/最低价到最高单价。</p>
+<p class="tip">2路连打，间隔按上面ms，报频繁/Failed to fetch退避5秒。批量单次最多10件，数量超10自动分轮，买满即停。选藏品点开才拉市场列表（防频繁），之后每10分钟自动刷新，点刷新立即读取市场；点选自动填藏品名和限价/最低价到最高单价。</p>
 </section>
 <section>
 <h2>支付（汇付）</h2>
@@ -555,14 +555,34 @@ $('btnCancelOrder').onclick=async function(){
     if(isOk(j))await push('无忧订单已取消 订单'+box);
   }catch(e){log('取消订单异常 '+e.message)}
 };
-/* 选藏品：点开才拉市场列表，60秒缓存防频繁 */
-var marketGoods=[],marketGoodsAt=0;
+/* 选藏品：点开才拉市场列表，之后每10分钟自动刷新；点刷新立即强制读取市场 */
+var marketGoods=[],marketGoodsAt=0,marketGoodsTimer=null,marketGoodsLoading=null;
+var MARKET_GOODS_REFRESH_MS=10*60*1000;
+function scheduleMarketGoodsRefresh(){
+  if(marketGoodsTimer)clearTimeout(marketGoodsTimer);
+  marketGoodsTimer=setTimeout(async function(){
+    marketGoodsTimer=null;
+    try{
+      await fetchMarketGoods(true);
+      if($('goodsModal').className.indexOf('on')>=0)renderGoodsList();
+      log('市场藏品已自动刷新 '+marketGoods.length+'个');
+    }catch(e){
+      log('市场藏品自动刷新失败：'+(e.reqInfo?e.reqInfo+' ':'')+e.message+'，10分钟后再试');
+      scheduleMarketGoodsRefresh();
+    }
+  },MARKET_GOODS_REFRESH_MS);
+}
 function goodsNameOf(x){return x.name||x.productName||x.nftName||x.title||x.goodsName||''}
 function firstPrice(x,keys){for(var i=0;i<keys.length;i++){var v=Number(x[keys[i]]);if(v>0)return v}return null}
 function goodsLimit(x){return firstPrice(x,['limitPrice','maxPrice','priceLimit','upperLimit','officialPrice','guidePrice'])}
 function goodsFloor(x){return firstPrice(x,['price','salePrice','minPrice','floorPrice','lowestPrice','currentPrice'])}
 async function fetchMarketGoods(force){
-  if(!force&&marketGoods.length&&Date.now()-marketGoodsAt<60000)return marketGoods;
+  if(marketGoodsLoading)return marketGoodsLoading;
+  if(!force&&marketGoods.length&&Date.now()-marketGoodsAt<MARKET_GOODS_REFRESH_MS)return marketGoods;
+  marketGoodsLoading=fetchMarketGoodsNow();
+  try{return await marketGoodsLoading}finally{marketGoodsLoading=null}
+}
+async function fetchMarketGoodsNow(){
   var acc=enabledAccs()[0]||state.accounts[0];
   if(!acc)throw new Error('先在设置页添加账号并测登录，再选藏品');
   if(!acc.token)await login(acc);
@@ -588,6 +608,7 @@ async function fetchMarketGoods(force){
   }
   if(!order.length)throw new Error(lastMsg||'市场列表为空，确认账号已登录后点刷新');
   marketGoods=order.map(function(n){return map[n]});marketGoodsAt=Date.now();
+  scheduleMarketGoodsRefresh();
   log('市场藏品 '+marketGoods.length+'个（挂单'+totalRows+'条）');
   return marketGoods;
 }
@@ -617,7 +638,7 @@ async function openGoodsPicker(){
 }
 $('btnPickGoods').onclick=openGoodsPicker;
 $('btnGoodsClose').onclick=function(){$('goodsModal').className='modal'};
-$('btnGoodsRefresh').onclick=async function(){$('goodsList').innerHTML='<div class="empty">加载中…</div>';try{await fetchMarketGoods(true);renderGoodsList();log('市场藏品已刷新 '+marketGoods.length+'个')}catch(e){log('市场藏品刷新失败：'+(e.reqInfo?e.reqInfo+' ':'')+e.message)}};
+$('btnGoodsRefresh').onclick=async function(){$('goodsList').innerHTML='<div class="empty">正在读取市场…</div>';log('市场藏品手动刷新，立即读取市场');try{await fetchMarketGoods(true);renderGoodsList();log('市场藏品已刷新 '+marketGoods.length+'个')}catch(e){if(marketGoods.length)renderGoodsList();else $('goodsList').innerHTML='<div class="empty">加载失败，点刷新重试</div>';log('市场藏品刷新失败：'+(e.reqInfo?e.reqInfo+' ':'')+e.message)}};
 $('goodsModal').onclick=function(e){if(e.target===$('goodsModal'))$('goodsModal').className='modal'};
 $('maxPrice').addEventListener('input',syncStPrice);
 
