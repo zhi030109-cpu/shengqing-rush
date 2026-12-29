@@ -290,9 +290,9 @@ async function login(acc){
   if(acc._loginP)return acc._loginP;
   acc._loginP=(async function(){try{
     log(mask(acc.phone)+' 登录中');var j=await api(null,'POST','auth/app/password/login',{username:acc.phone,password:acc.password,areaCode:'+86',inviteId:'',deviceType:0,captchaTicket:'',captchaRandstr:''},10000);
-    if(isOk(j)&&j.data){acc.token=j.data.token||j.data.access_token||'';acc.status='已登录';log(mask(acc.phone)+' 登录成功');}
-    else{acc.status='登录失败 '+(j.msg||JSON.stringify(j).slice(0,150));log(mask(acc.phone)+' '+acc.status)}
-    }catch(e){acc.status='登录网络错误 '+e.message;log(mask(acc.phone)+' '+acc.status)}
+    if(isOk(j)&&j.data){acc._loginMsg='';acc.token=j.data.token||j.data.access_token||'';acc.status='已登录';log(mask(acc.phone)+' 登录成功');}
+    else{acc._loginMsg=(j.msg||j.message||JSON.stringify(j).slice(0,150));acc.status='登录失败 '+acc._loginMsg;log(mask(acc.phone)+' '+acc.status)}
+    }catch(e){acc._loginMsg=e.message;acc.status='登录网络错误 '+e.message;log(mask(acc.phone)+' '+acc.status)}
     save();render();return acc.token;
   })();
   try{return await acc._loginP}finally{acc._loginP=null}
@@ -521,7 +521,7 @@ function render(){
 window.setEnabled=function(i,v){state.accounts[i].enabled=!!v;save()};
 window.setPw=function(i,v){state.accounts[i].password=v;save()};
 window.doLogin=function(i){save();login(state.accounts[i]).then(render)};
-window.doTest=async function(i){var acc=state.accounts[i];if(!acc)return;acc.status='测登录中...';render();log(mask(acc.phone)+' 测登录中...');var ls=$('logSection');if(ls)ls.scrollIntoView({behavior:'smooth',block:'nearest'});try{save();acc.token='';await login(acc);if(acc.token){try{var j=await api(acc,'GET','pay/getPayType',{},10000);log(mask(acc.phone)+' 测登录 支付方式 '+JSON.stringify(j).slice(0,200));acc.status='已登录 测登录通过'}catch(e){acc.status='已登录 查支付方式失败 '+e.message;log(mask(acc.phone)+' '+acc.status)}}else log(mask(acc.phone)+' 测登录失败 '+(acc.status||''))}catch(e){acc.status='测登录异常 '+e.message;log(mask(acc.phone)+' '+acc.status)}save();render()};
+window.doTest=async function(i){var acc=state.accounts[i];if(!acc)return;var pwEl=document.querySelectorAll('.card input[type=password]')[i];if(pwEl&&pwEl.value)acc.password=pwEl.value;acc.status='测登录中...';acc._loginMsg='';render();log(mask(acc.phone)+' 测登录中...');var ls=$('logSection');if(ls)ls.scrollIntoView({behavior:'smooth',block:'nearest'});try{save();acc.token='';acc._loginP=null;await login(acc);if(acc.token){try{var j=await api(acc,'GET','pay/getPayType',{},10000);log(mask(acc.phone)+' 测登录 支付方式 '+JSON.stringify(j).slice(0,200));acc.status='已登录 测登录通过'}catch(e){acc.status='已登录 查支付方式失败 '+e.message;log(mask(acc.phone)+' '+acc.status)}}else{acc.status='测登录失败 '+(acc._loginMsg||'服务端无返回msg');log(mask(acc.phone)+' '+acc.status)}}catch(e){acc.status='测登录异常 '+e.message;log(mask(acc.phone)+' '+acc.status)}save();render()};
 window.delAcc=function(i){state.accounts.splice(i,1);save();render()};
 $('btnAddAcc').onclick=function(){var p=$('newPhone').value.trim();if(!p)return;state.accounts.push({phone:p,password:'',token:'',status:''});$('newPhone').value='';save();render()};
 $('btnTestPush').onclick=async function(){save();await pushCard({phone:'测试账号'},{name:'测试藏品',price:1,qty:1,orderId:'TEST'},location.href);log('测试推送已发')};
