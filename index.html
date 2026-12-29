@@ -59,31 +59,8 @@ button:disabled{opacity:.45}
 #goodsList button{display:flex;justify-content:space-between;gap:12px;background:#fff;color:#1e2630;text-align:left;padding:14px 2px;border-bottom:1px solid #f3d9de;border-radius:0;font-size:16px}
 #goodsList button span:last-child{color:#c81e1e;white-space:nowrap}
 #goodsList .empty{padding:18px 0;color:#5b6b82}
-
-/* 旧火兔步骤式（捡漏板块） */
-body{background:#fdf3f3;color:#3d2226}
-header{background:#fff;border-bottom:1px solid #f6e3e3;padding:18px 16px 14px}
-header h1{font-size:21px;letter-spacing:0}
-header p{color:#8a6d70;line-height:1.5}
-#tabJianlou section{background:#fffaf9;margin:14px 12px;border-radius:18px;padding:16px 14px;box-shadow:0 1px 6px rgba(180,60,60,.07);border:1px solid #f7e6e6}
-#tabJianlou section h2{margin:0 0 14px;font-size:17px;color:#2b2b2b;border-left:4px solid #c81e1e;padding-left:10px;line-height:1.2}
-#tabJianlou input,#tabJianlou select{padding:14px;border:1px solid #ecd9d9;border-radius:14px;margin:0 0 12px;background:#fff7f6;color:#333}
-#tabJianlou input::placeholder{color:#c4a9ab}
-#tabJianlou button{border-radius:14px;padding:13px 10px}
-#tabJianlou .card{border:1px solid #f3e0e0;border-radius:14px;padding:12px;background:#fff}
-#tabJianlou .card .sub{color:#8a6d70}
-#tabJianlou .quick button{background:#fff;border:1px solid #ecd9d9;color:#5a3a3d}
-#tabJianlou .tip{color:#8a6d70}
-#tabJianlou .lbl{color:#5a3a3d}
-#tabJianlou .switch i{background:#e8d5d5}
-#tabJianlou .switch input:checked+i{background:#c81e1e}
-#tabJianlou #log{background:#2a1518;color:#7ee2a0;border-radius:14px}
-.bottombar{background:rgba(255,250,249,.96);box-shadow:0 -2px 14px rgba(180,60,60,.14)}
-.tabs{background:#f7e6e6}
-.tabs button.on{color:#c81e1e}
-.noticebar{background:#fff7e6}
 </style></head><body>
-<header><h1>自助上号 · 无忧</h1><p>账号密码登录，市场捡漏，汇付支付。2路连打，报频繁/Failed to fetch退避5秒，锁到先推卡片再取汇付链接（核对订单号金额防串单）。</p></header>
+<header><h1>无忧</h1><p>捡漏 · 寄售 · 汇付</p></header>
 <div class="statusbar">
 <div><span>状态</span><b id="stState">未开始</b></div>
 <div><span>最低/限价</span><b id="stPrice">-</b></div>
@@ -93,29 +70,18 @@ header p{color:#8a6d70;line-height:1.5}
 <button type="button" data-tab="tabJianlou" class="on">捡漏</button>
 <button type="button" data-tab="tabJishou">寄售</button>
 <button type="button" data-tab="tabHecheng">抢合</button>
+<button type="button" data-tab="tabSetting">设置</button>
 </div>
 
 <div class="panel on" id="tabJianlou">
 <div class="noticebar" id="noticeBar">公告：开启公告监控后显示最新公告</div>
 <section>
-<h2>第一步 · 平台与账号</h2>
-<div id="accList"></div>
-<input id="newPhone" inputmode="tel" placeholder="手机号">
-<input id="newPass" type="password" placeholder="登录密码">
-<button id="btnAddAcc">添加账号</button>
-<p class="tip">账号密码只存本机浏览器。测登录会同时检查汇付支付方式，未开通的号跳过不抢。单登录共享防互踢，token失效自动重登。开关关掉的号不参与捡漏/公告/寄售。</p>
-</section>
-<section>
-<h2>第二步 · 推送通知</h2>
-<input id="spt1" placeholder="SPT 一"><input id="spt2" placeholder="SPT 二"><input id="wxAppToken" placeholder="WxPusher appToken（标准推送）" value=""><input id="wxUid" placeholder="WxPusher UID" value="">
-<button id="btnTestPush" class="ghost">测试推送</button>
-<p class="tip">推送地址默认不填写、不自动填充，自己填 appToken 和 UID 才会推卡片。</p>
-</section>
-<section>
-<h2>第三步 · 任务参数</h2>
-<p class="lbl">抢购藏品</p><div class="row"><input id="goodsName" placeholder="搜索选择或手动输入藏品名（与市场页完全一致）" style="flex:2.2"><button type="button" id="btnPickGoods" class="ghost">选藏品 ▼</button></div>
-<p class="lbl">抢购数量（每号）</p><input id="num" inputmode="numeric" placeholder="请输入抢购数量" value="1">
-<p class="lbl">抢购价格（最高价）</p><input id="maxPrice" inputmode="decimal" placeholder="请输入抢购价格">
+<h2>市场捡漏</h2>
+<div class="row"><input id="goodsName" placeholder="藏品名（与市场页完全一致）" style="flex:2.2"><button type="button" id="btnPickGoods" class="ghost">选藏品 ▼</button></div>
+<div class="row">
+<input id="maxPrice" inputmode="decimal" placeholder="最高单价">
+<input id="num" inputmode="numeric" placeholder="数量（每号）" value="1">
+</div>
 <div class="quick"><button type="button" onclick="qNum(1)">1 个</button><button type="button" onclick="qNum(2)">2 个</button><button type="button" onclick="qNum(5)">5 个</button><button type="button" onclick="qNum(10)">10 个</button><button type="button" onclick="qPrice(-1)">-1r</button><button type="button" onclick="qPrice(1)">+1r</button><button type="button" onclick="qPrice(5)">+5r</button></div>
 <label class="tip" style="display:block">间隔ms<input id="grabInterval" inputmode="numeric" placeholder="间隔ms" value="200"></label>
 <p class="lbl">抢购模式</p>
@@ -123,14 +89,14 @@ header p{color:#8a6d70;line-height:1.5}
 <p class="tip">2路连打，间隔按上面ms，报频繁/Failed to fetch退避5秒。批量单次最多10件，数量超10自动分轮，买满即停。选藏品点开才拉市场列表（防频繁），点选自动填藏品名和限价/最低价到最高单价。</p>
 </section>
 <section>
-<h2>第四步 · 支付（汇付）</h2>
+<h2>支付（汇付）</h2>
 <label class="chk"><input type="radio" name="payMode" value="link" checked> 手动支付（汇付提取链接，锁到点链接付）</label>
 <label class="chk"><input type="radio" name="payMode" value="auto"> 自动支付（支付密码，锁到立刻付）</label>
 <input id="payPassword" type="password" placeholder="支付密码（自动支付时填，只存本机）">
 <p class="tip warn">支付通道汇付：批量单走 orderIds 批量支付，快捷单走单订单支付。汇付余额足够时可能直接余额扣款不给链接，按已提交推送，去App核对。保持页面前台、别锁屏、关VPN。下单带滑块验证码字段，若服务端强制滑块会报验证码错误，看日志。频繁锁单可能禁购封号，未支付订单算锁单，别误取消。</p>
 </section>
 <section>
-<h2>公告监控（自动锁单）</h2>
+<h2>盯公告</h2>
 <label class="chk"><input type="checkbox" id="noticeOn"> 开启公告监控</label>
 <div class="row">
 <input id="noticeInterval" inputmode="numeric" placeholder="轮询间隔秒" value="5">
@@ -143,7 +109,7 @@ header p{color:#8a6d70;line-height:1.5}
 <p class="tip warn">开启后点底部一键上车：先拉公告建基线（已有公告不触发），之后新公告解析《藏品名》，查地板价，锁单价不高于地板115%（且不高于硬上限）才自动锁单；填了关键词时公告不含关键词只推送不锁单。公告监控与手动捡漏可同时开，停止按钮全停。</p>
 </section>
 <section id="payBox">
-<h2>支付链接</h2>
+<h2>订单 / 支付链接</h2>
 <div class="big" id="payText"></div>
 <label class="tip">订单号（锁到后显示）</label><input id="orderIdBox" placeholder="订单号（锁到后显示）">
 <label class="tip">支付链接（汇付链接锁到后自动填）</label><input id="payLinkBox" placeholder="支付链接">
@@ -187,6 +153,22 @@ header p{color:#8a6d70;line-height:1.5}
 <div id="logSlotHecheng"></div>
 </div>
 
+<div class="panel" id="tabSetting">
+<section>
+<h2>账号登录（多账号）</h2>
+<div id="accList"></div>
+<input id="newPhone" inputmode="tel" placeholder="手机号">
+<button id="btnAddAcc">添加账号</button>
+<p class="tip">每号填手机号和登录密码点登录，密码和token只存本机浏览器，单登录共享防互踢，token失效自动重登。开关关掉的号不参与捡漏/公告/寄售。测登录会同时检查汇付支付方式。</p>
+</section>
+<section>
+<h2>微信推送</h2>
+<input id="spt1" placeholder="SPT 一"><input id="spt2" placeholder="SPT 二"><input id="wxAppToken" placeholder="WxPusher appToken（标准推送）" value=""><input id="wxUid" placeholder="WxPusher UID" value="">
+<button id="btnTestPush" class="ghost">测试推送</button>
+<p class="tip">推送地址默认不填写、不自动填充，自己填 appToken 和 UID 才会推卡片。</p>
+</section>
+<div id="logSlotSetting"></div>
+</div>
 
 <section id="logSection">
 <div class="loghead"><h2 id="logTitle">锁单日志</h2><button type="button" class="ghost" id="logToggle">收起▲</button></div>
@@ -538,12 +520,12 @@ window.setPw=function(i,v){state.accounts[i].password=v;save()};
 window.doLogin=function(i){save();login(state.accounts[i]).then(render)};
 window.doTest=async function(i){save();var acc=state.accounts[i];acc.token='';await login(acc);if(acc.token){var j=await api(acc,'GET','pay/getPayType',{});log(mask(acc.phone)+' 测登录 支付方式 '+JSON.stringify(j).slice(0,200));acc.status='已登录 测登录通过'}render()};
 window.delAcc=function(i){state.accounts.splice(i,1);save();render()};
-$('btnAddAcc').onclick=function(){var p=$('newPhone').value.trim();if(!p)return;var pw=$('newPass')?$('newPass').value:'';state.accounts.push({phone:p,password:pw,token:'',status:''});$('newPhone').value='';if($('newPass'))$('newPass').value='';save();render()};
+$('btnAddAcc').onclick=function(){var p=$('newPhone').value.trim();if(!p)return;state.accounts.push({phone:p,password:'',token:'',status:''});$('newPhone').value='';save();render()};
 $('btnTestPush').onclick=async function(){save();await pushCard({phone:'测试账号'},{name:'测试藏品',price:1,qty:1,orderId:'TEST'},location.href);log('测试推送已发')};
 window.qNum=function(n){$('num').value=n;save()};window.qPrice=function(d){var v=parseFloat($('maxPrice').value)||0;$('maxPrice').value=Math.max(0,Math.round((v+d)*100)/100);save()};
 $('btnStart').onclick=async function(){if(state.running){log('已在运行，先点停止');return}save();
   var accs=enabledAccs();
-  if(!accs.length){log('先添加并启用至少一个账号（第一步）');return}
+  if(!accs.length){log('先添加并启用至少一个账号（设置页）');return}
   var name=$('goodsName').value.trim();
   if(!name&&!$('noticeOn').checked){log('填藏品名或开公告监控');return}
   if(name&&!(parseFloat($('maxPrice').value)>0)){log('填最高单价，或点选藏品自动填限价');return}
@@ -653,10 +635,10 @@ $('btnSellRefresh').onclick=async function(){sellAcc=pickSellAcc();if(!sellAcc){
 $('btnSell').onclick=async function(){var price=parseInt($('sellPrice').value),pw=$('sellPw').value.trim(),type=Number($('sellType').value)||1,cap=parseInt($('sellTotal').value)||0;if(!price||price<=0){log('填寄售单价整数');return}if(!/^\d{6}$/.test(pw)){log('填6位操作密码');return}if(!sellAcc)sellAcc=pickSellAcc();if(!sellAcc){log('先添加账号');return}if(!sellAcc.token)await login(sellAcc);sellStop=false;var done=0,ok=0,fail=0;for(var gi=0;gi<sellGroups.length;gi++){var g=sellGroups[gi],want=Number(g.qty)||0,items=g.items.filter(sellable);for(var k=0;k<want&&k<items.length;k++){if(sellStop)break;if(cap&&done>=cap)break;var it=items[k];try{var pj=await api(sellAcc,'GET','market/app/market/preMark',{type:type,id:it.id});var pts=((pj.data&&pj.data.payType)||[]).map(function(x){return x.type});var sj=await api(sellAcc,'POST','market/app/market',{type:type,price:String(price),id:it.id,password:pw,payTypes:pts.toString()});done++;if(isOk(sj)){ok++;log('寄售成功 '+g.name+' #'+(it.number||it.id)+' ¥'+price)}else{fail++;log('寄售失败 '+g.name+' #'+(it.number||it.id)+' '+(sj.msg||JSON.stringify(sj).slice(0,150)))}}catch(e){done++;fail++;log('寄售网络错误 '+g.name+' '+e.message)}await sleep(200)}if(cap&&done>=cap)break}$('sellPw').value='';log('批量寄售完成 成功'+ok+' 失败'+fail);await push('无忧批量寄售完成 成功'+ok+' 失败'+fail)};
 
 $('btnSellStop').onclick=function(){sellStop=true;log('寄售停止中，当前件处理完停')};
-(function(){var cfg=JSON.parse(localStorage.getItem('sq_cfg')||'{}');if(cfg.spt1)$('spt1').value=cfg.spt1;if(cfg.spt2)$('spt2').value=cfg.spt2;if(cfg.goods)$('goodsName').value=cfg.goods;if(cfg.price)$('maxPrice').value=cfg.price;if(cfg.num)$('num').value=cfg.num;$('noticeOn').checked=!!cfg.noticeOn;if(cfg.noticeInterval)$('noticeInterval').value=cfg.noticeInterval;if(cfg.noticeNum)$('noticeNum').value=cfg.noticeNum;if(cfg.payPassword)$('payPassword').value=cfg.payPassword;if(cfg.grabMode)$('grabMode').value=cfg.grabMode;if(cfg.noticeKeyword)$('noticeKeyword').value=cfg.noticeKeyword;if(cfg.noticeHardCap)$('noticeHardCap').value=cfg.noticeHardCap;if(cfg.grabInterval)$('grabInterval').value=cfg.grabInterval;syncStPrice();if(cfg.payMode){var r=document.querySelector('input[name=payMode][value='+cfg.payMode+']');if(r)r.checked=true}render();if(navigator.wakeLock)navigator.wakeLock.request('screen').catch(function(){});log('无忧页就绪，第一步登录测状态，第三步选藏品点一键上车')})();
+(function(){var cfg=JSON.parse(localStorage.getItem('sq_cfg')||'{}');if(cfg.spt1)$('spt1').value=cfg.spt1;if(cfg.spt2)$('spt2').value=cfg.spt2;if(cfg.goods)$('goodsName').value=cfg.goods;if(cfg.price)$('maxPrice').value=cfg.price;if(cfg.num)$('num').value=cfg.num;$('noticeOn').checked=!!cfg.noticeOn;if(cfg.noticeInterval)$('noticeInterval').value=cfg.noticeInterval;if(cfg.noticeNum)$('noticeNum').value=cfg.noticeNum;if(cfg.payPassword)$('payPassword').value=cfg.payPassword;if(cfg.grabMode)$('grabMode').value=cfg.grabMode;if(cfg.noticeKeyword)$('noticeKeyword').value=cfg.noticeKeyword;if(cfg.noticeHardCap)$('noticeHardCap').value=cfg.noticeHardCap;if(cfg.grabInterval)$('grabInterval').value=cfg.grabInterval;syncStPrice();if(cfg.payMode){var r=document.querySelector('input[name=payMode][value='+cfg.payMode+']');if(r)r.checked=true}render();if(navigator.wakeLock)navigator.wakeLock.request('screen').catch(function(){});log('无忧页就绪，设置页登录测状态，捡漏页选藏品点一键上车')})();
 (function(){
-var slots={tabJianlou:'logSlotJianlou',tabJishou:'logSlotJishou',tabHecheng:'logSlotHecheng'};
-var titles={tabJianlou:'日志',tabJishou:'寄售日志',tabHecheng:'抢合日志'};
+var slots={tabJianlou:'logSlotJianlou',tabJishou:'logSlotJishou',tabHecheng:'logSlotHecheng',tabSetting:'logSlotSetting'};
+var titles={tabJianlou:'锁单日志',tabJishou:'寄售日志',tabHecheng:'抢合日志',tabSetting:'日志'};
 function showTab(id){
   document.querySelectorAll('.tabs button').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-tab')===id)});
   document.querySelectorAll('.panel').forEach(function(p){p.classList.toggle('on',p.id===id)});
