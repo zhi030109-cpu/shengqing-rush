@@ -175,7 +175,7 @@ button:disabled{opacity:.45}
 <h2>微信推送</h2>
 <input id="spt1" placeholder="SPT 一"><input id="spt2" placeholder="SPT 二"><input id="wxAppToken" placeholder="WxPusher appToken（标准推送）" value=""><input id="wxUid" placeholder="WxPusher UID" value="">
 <button id="btnTestPush" class="ghost">测试推送</button>
-<p class="tip">推送地址默认不填写、不自动填充，自己填 appToken 和 UID 才会推卡片。</p>
+<p class="tip">推送地址默认不填写、不自动填充，填 appToken+UID 推卡片，填 SPT 推纯文本，两个都填都推。</p>
 </section>
 <div id="logSlotSetting"></div>
 </div>
@@ -251,7 +251,7 @@ async function api(acc,method,path,params,timeoutMs){
 }
 function isOk(j){return j&&(j.code===200||j.status===200)}
 function wxCard(t,url){return wxCardHtml(t,url);}
-async function push(text,url){await wxStdPush(String(text).split('\n')[0],wxCard(text,url),url);}
+async function push(text,url){await wxDualPush(String(text).split('\n')[0],text,url);}
 async function pushCard(acc,info,url){
   info=info||{};var name=info.name||'藏品',price=info.price!=null?Number(info.price):null,qty=Number(info.qty||info.count||1);
   var total=info.total!=null?Number(info.total):(price!=null?price*qty:null);
@@ -262,7 +262,7 @@ async function pushCard(acc,info,url){
   if(total!=null)lines.push('总价 ¥'+total.toFixed(2));
   if(info.orderSn||info.orderId)lines.push('订单号 '+String(info.orderSn||info.orderId));
   if(info.note)lines.push('备注 '+info.note);
-  save();await wxStdPush(title,wxCardHtml(lines.join('\n'),url),url);
+  save();await wxDualPush(title,lines.join('\n'),url);
 }
 function pickOrderId(o,depth){
   if(o==null||depth>4)return null;
@@ -948,12 +948,28 @@ window.wxStdPush=async function(title,html,url){
  init();
  var a=g("wxAppToken"),u=g("wxUid");
  var appToken=a?a.value.trim():"",uid=u?u.value.trim():"";try{if(appToken)localStorage.setItem("wx_appToken",appToken);if(uid)localStorage.setItem("wx_uid",uid);}catch(e){}
- if(!appToken||!uid){if(typeof log==="function")log("未填appToken/UID，跳过微信推送");return;}
+ if(!appToken||!uid){if(typeof log==="function")log("未填appToken/UID，跳过卡片推送");return;}
  try{
   var r=await fetch("https://wxpusher.zjiecode.com/api/send/message",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({appToken:appToken,content:html,summary:String(title).slice(0,100),contentType:2,uids:[uid],url:url||""})});
   var j=await r.json().catch(function(){return{};});
   if(typeof log==="function")log("微信标准推送 code="+(j.code!==undefined?j.code:r.status)+(j.msg?" "+j.msg:""));
  }catch(e){if(typeof log==="function")log("微信推送失败："+e.message);}
+};
+window.wxSptPush=async function(text,url){
+ var spts=["spt1","spt2"].map(function(id){var e=g(id);return e?e.value.trim():"";}).filter(Boolean);
+ if(!spts.length){if(typeof log==="function")log("未填SPT，跳过纯文本推送");return false;}
+ var clean=String(text).replace(/\//g,"");
+ for(var i=0;i<spts.length;i++){
+  try{
+   var u="https://wxpusher.zjiecode.com/api/send/message/"+spts[i]+"/"+encodeURIComponent(clean)+(url?"?url="+encodeURIComponent(url):"");
+   var r=await fetch(u);var j=await r.json().catch(function(){return{};});
+   if(typeof log==="function")log("微信SPT纯文本推送"+(i+1)+" code="+(j.code!==undefined?j.code:r.status)+(j.msg?" "+j.msg:""));
+  }catch(e){if(typeof log==="function")log("微信SPT纯文本推送"+(i+1)+"失败："+e.message);}
+ }
+ return true;
+};
+window.wxDualPush=async function(title,text,url){
+ await Promise.all([window.wxStdPush(title,window.wxCardHtml(text,url),url),window.wxSptPush(text,url)]);
 };
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
 })();
