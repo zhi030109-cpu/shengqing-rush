@@ -266,8 +266,11 @@ async function fetchPendingOrder(acc,info){
       var ol=await api(acc,'GET','order/app/order/list',tries[t]);
       log(mask(acc.phone)+' 订单列表('+JSON.stringify(tries[t])+') '+JSON.stringify(ol).slice(0,400));
       var rows=orderRows(ol);if(!rows.length)continue;
-      var hits=rows.filter(function(r){var n=r.productName||r.name||r.nftName||r.goodsName||r.title;var pid=r.productId||r.goodsId;return (n&&info.name&&n===info.name)||(pid!=null&&info.productId!=null&&String(pid)===String(info.productId))});
-      if(!hits.length)hits=rows;
+      var hits=rows.filter(function(r){var n=r.productName||r.name||r.nftName||r.goodsName||r.title;var pid=r.productId||r.goodsId;return (n&&info.name&&normName(n)===normName(info.name))||(pid!=null&&info.productId!=null&&String(pid)===String(info.productId))});
+      if(!hits.length){log(mask(acc.phone)+' 待支付列表无同名/同productId订单，不取链接防串单');continue}
+      var expectAmt=Number(info.total!=null?info.total:Number(info.price)*Number(info.qty||1));
+      hits=hits.filter(function(r){var v=r.totalPrice!=null?r.totalPrice:(r.payAmount!=null?r.payAmount:(r.totalAmount!=null?r.totalAmount:r.price));return v==null||Math.abs(Number(v)-expectAmt)<=Math.max(1,expectAmt*0.02)||Number(v)<=expectAmt});
+      if(!hits.length){log(mask(acc.phone)+' 待支付订单金额与锁单¥'+expectAmt+'不一致，不取链接防串单');continue}
       var ids=hits.map(function(r){return r.id}).filter(function(x){return x!=null}).slice(0,Number(info.qty||hits.length));
       if(!ids.length)continue;
       var amt=hits.reduce(function(a,r){var v=r.totalPrice!=null?r.totalPrice:(r.payAmount!=null?r.payAmount:r.totalAmount);return a+(v!=null?Number(v):0)},0);
@@ -340,7 +343,26 @@ async function floorPrice(acc,productId,name){
   }
   return null;
 }
-async function payOrder(acc,info,payMethod){
+async function verifyOrder(acc,info){
+  var ids=(info.orderIds&&info.orderIds.length?info.orderIds:[info.orderId]).map(String);
+  var expect=Number(info.total!=null?info.total:Number(info.price)*Number(info.qty||1));
+  var tries=[{status:0,payType:info.payMethod,hasBatch:true},{pageNum:1,pageSize:50,status:100},{pageNum:1,pageSize:50}];
+  for(var t=0;t<tries.length;t++){
+    try{var ol=await api(acc,'GET','order/app/order/list',tries[t]);var rows=orderRows(ol);
+      var hits=rows.filter(function(r){return ids.indexOf(String(r.id))>=0||ids.indexOf(String(r.orderId))>=0||ids.indexOf(String(r.orderSn))>=0});
+      if(!hits.length)continue;
+      var amt=hits.reduce(function(a,r){var v=r.totalPrice!=null?r.totalPrice:(r.payAmount!=null?r.payAmount:(r.totalAmount!=null?r.totalAmount:r.price));return a+(v!=null?Number(v):0)},0);
+      log(mask(acc.phone)+' 支付前核对 订单'+ids.join(',')+' 列表金额¥'+amt+' 锁单金额¥'+expect);
+      if(amt>0&&Math.abs(amt-expect)>Math.max(1,expect*0.02)){log(mask(acc.phone)+' 支付链接核对失败：订单金额¥'+amt+'≠锁单¥'+expect+'，不填链接不推送，去App按订单号付款');return false}
+      return true;
+    }catch(e){log(mask(acc.phone)+' 支付前核对异常 '+e.message)}
+  }
+  log(mask(acc.phone)+' 支付前核对：订单列表没找到订单'+ids.join(',')+'，不填链接不推送防串单，去App按订单号付款');return false;
+}
+var payChain=Promise.resolve();
+function payOrder(acc,info,payMethod){payChain=payChain.then(function(){return payOrderInner(acc,info,payMethod)});return payChain}
+async function payOrderInner(acc,info,payMethod){
+  var verified=false;for(var va=0;va<3&&!verified;va++){if(va)await sleep(1000);verified=await verifyOrder(acc,info)}if(!verified)return;
   var mode=document.querySelector('input[name=payMode]:checked').value;
   var expect=Number(info.price)*Number(info.qty||1);var amount=(info.total!=null&&Number(info.total)>=expect*0.5)?Number(info.total):expect;info.total=amount;
   var body=(info.orderIds&&info.orderIds.length)?{orderIds:info.orderIds,payMethod:payMethod,flagChnl:'H5',type:1}:{amount:amount,orderId:info.orderId,payMethod:payMethod,flagChnl:'H5',type:1};
@@ -349,6 +371,10 @@ async function payOrder(acc,info,payMethod){
   log(mask(acc.phone)+' initiatePay '+JSON.stringify(j).slice(0,400));
   var d=j.data||{};
   var url=(typeof d==='string'&&/^https?:/.test(d))?d:(d.url||d.payUrl||d.redirectUrl||d.jumpUrl||(d.pay&&(d.pay.pay_url||d.pay.url))||j.url);
+  var respId=d.orderId||d.orderSn||d.id,respAmt=d.amount!=null?d.amount:(d.totalPrice!=null?d.totalPrice:d.payAmount);
+  var myIds=(info.orderIds&&info.orderIds.length?info.orderIds:[info.orderId]).map(String);
+  if(url&&respId!=null&&myIds.indexOf(String(respId))<0){log(mask(acc.phone)+' 支付链接核对失败：返回订单'+respId+'≠锁单订单'+myIds.join(',')+'，不填链接不推送');return}
+  if(url&&respAmt!=null&&Math.abs(Number(respAmt)-Number(info.total))>Math.max(1,Number(info.total)*0.02)){log(mask(acc.phone)+' 支付链接核对失败：返回金额¥'+respAmt+'≠锁单¥'+info.total+'，不填链接不推送');return}
   if(url){showOrder(info,url,acc);await pushCard(acc,info,url)}
   else if(isOk(j)){info.note='支付已提交 去App核对';await pushCard(acc,info,null)}
   else{info.note='支付失败 '+(j.msg||'');await pushCard(acc,info,null)}
