@@ -518,7 +518,7 @@ function render(){
 window.setEnabled=function(i,v){state.accounts[i].enabled=!!v;save()};
 window.setPw=function(i,v){state.accounts[i].password=v;save()};
 window.doLogin=function(i){save();login(state.accounts[i]).then(render)};
-window.doTest=async function(i){save();var acc=state.accounts[i];acc.token='';await login(acc);if(acc.token){var j=await api(acc,'GET','pay/getPayType',{});log(mask(acc.phone)+' 测登录 支付方式 '+JSON.stringify(j).slice(0,200));acc.status='已登录 测登录通过'}render()};
+window.doTest=async function(i){var acc=state.accounts[i];if(!acc)return;acc.status='测登录中...';render();log(mask(acc.phone)+' 测登录中...');var ls=$('logSection');if(ls)ls.scrollIntoView({behavior:'smooth',block:'nearest'});try{save();acc.token='';await login(acc);if(acc.token){try{var j=await api(acc,'GET','pay/getPayType',{},10000);log(mask(acc.phone)+' 测登录 支付方式 '+JSON.stringify(j).slice(0,200));acc.status='已登录 测登录通过'}catch(e){acc.status='已登录 查支付方式失败 '+e.message;log(mask(acc.phone)+' '+acc.status)}}else log(mask(acc.phone)+' 测登录失败 '+(acc.status||''))}catch(e){acc.status='测登录异常 '+e.message;log(mask(acc.phone)+' '+acc.status)}save();render()};
 window.delAcc=function(i){state.accounts.splice(i,1);save();render()};
 $('btnAddAcc').onclick=function(){var p=$('newPhone').value.trim();if(!p)return;state.accounts.push({phone:p,password:'',token:'',status:''});$('newPhone').value='';save();render()};
 $('btnTestPush').onclick=async function(){save();await pushCard({phone:'测试账号'},{name:'测试藏品',price:1,qty:1,orderId:'TEST'},location.href);log('测试推送已发')};
