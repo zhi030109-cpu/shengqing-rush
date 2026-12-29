@@ -136,6 +136,15 @@ button:disabled{opacity:.45}
 <button id="btnSell" style="margin-top:8px">批量寄售选中的</button>
 <p class="tip warn">用第一个启用账号的藏品逐件寄售，操作密码不保存，寄售完自动清空。</p>
 </section>
+<section>
+<h2>批量取消寄售</h2>
+<p class="tip" id="cancelStat">我的寄售0个 · 已填数量0个</p>
+<div class="row"><button id="btnCancelRefresh" class="ghost">刷新我的寄售</button><button id="btnCancelStop" class="danger">停止</button></div>
+<div class="row" style="margin-top:8px"><button id="btnCancelAll" class="ghost">全选寄售</button><button id="btnCancelNone" class="ghost">取消全选</button></div>
+<div id="cancelList" style="margin-top:10px"></div>
+<button id="btnCancelSell" style="margin-top:8px">批量取消选中的寄售</button>
+<p class="tip warn">逐件取消，首次先取消1件看日志返回再批量。</p>
+</section>
 <div id="logSlotJishou"></div>
 </div>
 
@@ -689,6 +698,15 @@ $('btnSellRefresh').onclick=async function(){sellAcc=pickSellAcc();if(!sellAcc){
 $('btnSell').onclick=async function(){var price=parseInt($('sellPrice').value),pw=$('sellPw').value.trim(),type=Number($('sellType').value)||1,cap=parseInt($('sellTotal').value)||0;if(!price||price<=0){log('填寄售单价整数');return}if(!/^\d{6}$/.test(pw)){log('填6位操作密码');return}if(!sellAcc)sellAcc=pickSellAcc();if(!sellAcc){log('先添加账号');return}if(!sellAcc.token)await login(sellAcc);sellStop=false;var done=0,ok=0,fail=0;for(var gi=0;gi<sellGroups.length;gi++){var g=sellGroups[gi],want=Math.min(Number(g.qty)||0,groupSellable(g)),items=g.items.filter(sellable);for(var k=0;k<want;k++){if(sellStop)break;if(cap&&done>=cap)break;var it=items[0]||{};var cid=(it.nftId&&String(it.nftId)!=='0')?it.nftId:((it.id&&String(it.id)!=='0')?it.id:it.productId);try{var pj=await api(sellAcc,'GET','market/app/market/preMark',{type:type,id:cid});var pts=((pj.data&&pj.data.payType)||[]).map(function(x){return x.type});var sj=await api(sellAcc,'POST','market/app/market',{type:type,price:String(price),id:cid,password:pw,payTypes:pts.toString()});done++;if(isOk(sj)){ok++;log('寄售成功 '+g.name+' 第'+(k+1)+'/'+want+'件 id='+cid+' ¥'+price)}else{fail++;log('寄售失败 '+g.name+' 第'+(k+1)+'/'+want+'件 id='+cid+' '+(sj.msg||JSON.stringify(sj).slice(0,150)))}}catch(e){done++;fail++;log('寄售网络错误 '+g.name+' '+e.message)}await sleep(200)}if(cap&&done>=cap)break}$('sellPw').value='';log('批量寄售完成 成功'+ok+' 失败'+fail);await push('无忧批量寄售完成 成功'+ok+' 失败'+fail)};
 
 $('btnSellStop').onclick=function(){sellStop=true;log('寄售停止中，当前件处理完停')};
+var cancelGroups=[],cancelStop=false;
+function cancelStat(){var t=0,f=0;cancelGroups.forEach(function(g){t+=g.items.length;f+=Number(g.qty)||0});$('cancelStat').textContent='我的寄售'+t+'个 · 已填数量'+f+'个'}
+function renderCancel(){$('cancelList').innerHTML=cancelGroups.map(function(g,i){return '<div class="card"><b>'+g.name+'</b><div class="sub">寄售中'+g.items.length+'个</div><input inputmode="numeric" placeholder="取消数量" value="'+(g.qty||'')+'" onchange="setCancelQty('+i+',this.value)"></div>'}).join('');cancelStat()}
+window.setCancelQty=function(i,v){cancelGroups[i].qty=Math.max(0,parseInt(v)||0);cancelStat()};
+$('btnCancelAll').onclick=function(){cancelGroups.forEach(function(g){g.qty=g.items.length});renderCancel()};
+$('btnCancelNone').onclick=function(){cancelGroups.forEach(function(g){g.qty=0});renderCancel()};
+$('btnCancelStop').onclick=function(){cancelStop=true;log('取消寄售停止中，当前件处理完停')};
+$('btnCancelRefresh').onclick=async function(){sellAcc=pickSellAcc();if(!sellAcc){log('先添加账号');return}if(!sellAcc.token)await login(sellAcc);if(!sellAcc.token)return;var all=[],page=1;while(page<=50){var j=await api(sellAcc,'GET','market/app/market/userList',{pageNum:page,pageSize:100});var rows=j.rows||(j.data&&(j.data.rows||j.data.list))||[];if(!isOk(j)){log('刷新寄售失败 '+(j.msg||JSON.stringify(j).slice(0,150)));return}all=all.concat(rows);log('寄售第'+page+'页 '+rows.length+'个 累计'+all.length+'/'+(j.total||'?'));if(!rows.length||all.length>=(j.total||0))break;page++}var map={};all.forEach(function(x){var n=sellName(x);if(!map[n])map[n]={name:n,items:[],qty:0};map[n].items.push(x)});cancelGroups=Object.values(map);renderCancel();log('刷新寄售完成 '+all.length+'个 '+cancelGroups.length+'种 样例 '+JSON.stringify(all[0]||{}).slice(0,300))};
+$('btnCancelSell').onclick=async function(){if(!sellAcc)sellAcc=pickSellAcc();if(!sellAcc){log('先添加账号');return}if(!sellAcc.token)await login(sellAcc);cancelStop=false;var ok=0,fail=0;for(var gi=0;gi<cancelGroups.length;gi++){var g=cancelGroups[gi],want=Math.min(Number(g.qty)||0,g.items.length);for(var k=0;k<want;k++){if(cancelStop)break;var it=g.items[k]||{},cid=it.id||it.marketId||it.nftId;try{var sj=await api(sellAcc,'POST','market/app/market/'+cid,{});if(isOk(sj)){ok++;log('取消寄售成功 '+g.name+' 第'+(k+1)+'/'+want+'件 id='+cid)}else{fail++;log('取消寄售失败 '+g.name+' 第'+(k+1)+'/'+want+'件 id='+cid+' '+(sj.msg||JSON.stringify(sj).slice(0,150)))}}catch(e){fail++;log('取消寄售网络错误 '+g.name+' '+e.message)}await sleep(200)}}log('批量取消寄售完成 成功'+ok+' 失败'+fail);await push('无忧批量取消寄售完成 成功'+ok+' 失败'+fail)};
 (function(){var cfg=JSON.parse(localStorage.getItem('sq_cfg')||'{}');if(cfg.spt1)$('spt1').value=cfg.spt1;if(cfg.spt2)$('spt2').value=cfg.spt2;if(cfg.goods)$('goodsName').value=cfg.goods;if(cfg.price)$('maxPrice').value=cfg.price;if(cfg.num)$('num').value=cfg.num;$('noticeOn').checked=!!cfg.noticeOn;if(cfg.noticeInterval)$('noticeInterval').value=cfg.noticeInterval;if(cfg.noticeNum)$('noticeNum').value=cfg.noticeNum;if(cfg.payPassword)$('payPassword').value=cfg.payPassword;if(cfg.grabMode)$('grabMode').value=cfg.grabMode;if(cfg.noticeKeyword)$('noticeKeyword').value=cfg.noticeKeyword;if(cfg.noticeHardCap)$('noticeHardCap').value=cfg.noticeHardCap;if(cfg.grabInterval)$('grabInterval').value=cfg.grabInterval;syncStPrice();if(cfg.payMode){var r=document.querySelector('input[name=payMode][value='+cfg.payMode+']');if(r)r.checked=true}render();if(navigator.wakeLock)navigator.wakeLock.request('screen').catch(function(){});log('无忧页就绪，设置页登录测状态，捡漏页选藏品点一键上车')})();
 (function(){
 var slots={tabJianlou:'logSlotJianlou',tabJishou:'logSlotJishou',tabHecheng:'logSlotHecheng',tabSetting:'logSlotSetting'};
