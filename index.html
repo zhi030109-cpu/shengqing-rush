@@ -313,7 +313,8 @@ async function findProduct(acc,name){
   var freqRetry=0,errRetry=0;
   log(mask(acc.phone)+' 找藏品中 '+name+'（单请求超时10秒）');
   for(var b=0;b<bases.length;b++){
-    for(var page=1;page<=5;page++){
+    var totalRows=0,serverTotal=0,firstPageSize=0;
+    for(var page=1;page<=100;page++){
       await waitMarketCooldown();
       if(!state.running)return null;
       var params=Object.assign({pageNum:page},bases[b]);
@@ -330,7 +331,12 @@ async function findProduct(acc,name){
       log('findProduct 查询 '+JSON.stringify(params)+' 返回'+rows.length+'条'+(rows[0]?' 首行 '+JSON.stringify(rows[0]).slice(0,300):' 响应 '+JSON.stringify(j).slice(0,200)));
       var hit=rows.find(function(x){return normName(rowName(x))===normName(name)});
       if(hit){log('findProduct 命中 '+name+' productId='+rowProductId(hit)+' 挂单id='+hit.id);return hit}
-      if(rows.length<100)break;
+      totalRows+=rows.length;
+      var tot=Number(j.total!=null?j.total:(j.data&&j.data.total));if(tot>0)serverTotal=tot;
+      if(page===1)firstPageSize=rows.length;
+      if(!rows.length)break;
+      if(serverTotal&&totalRows>=serverTotal)break;
+      if(!serverTotal&&rows.length<firstPageSize)break;
     }
   }
   log('市场列表未精确匹配 '+name);return null;
@@ -587,24 +593,38 @@ async function fetchMarketGoodsNow(){
   if(!acc)throw new Error('先在设置页添加账号并测登录，再选藏品');
   if(!acc.token)await login(acc);
   if(!acc.token)throw new Error('账号未登录，先在设置页测登录成功再选藏品');
-  var map={},order=[],totalRows=0,lastMsg='';
-  for(var page=1;page<=5;page++){
+  var map={},order=[],totalRows=0,lastMsg='',seenIds={},firstPageSize=0,serverTotal=0;
+  /* 服务端会把 pageSize 压到实际页大小（如每页9条）：不能用 rows<pageSize 判末页，
+     按响应 total 分页读完；无 total 时读到空页/整页重复为止，上限100页防频繁。 */
+  for(var page=1;page<=100;page++){
     if(page>1)await sleep(300);
     var reqParams={pageNum:page,pageSize:100,sortType:1,status:'',type:1,key:''};
     var j;try{j=await api(acc,'GET','market/app/market/list',reqParams)}
     catch(e){log('选藏品请求失败 '+e.reqInfo+' '+e.message+'，1.5秒后重试一次');await sleep(1500);j=await api(acc,'GET','market/app/market/list',reqParams)}
-    var rows=j.rows||(j.data&&(j.data.rows||j.data.list||j.data))||[];
-    if(!Array.isArray(rows)||!rows.length){lastMsg=(j&&j.msg)||'';if(page===1)log('选藏品市场列表无数据 '+JSON.stringify(j).slice(0,250));break}
-    if(page===1)log('选藏品市场列表 '+rows.length+'条 字段样例 '+JSON.stringify(rows[0]).slice(0,300));
-    totalRows+=rows.length;
-    rows.forEach(function(x){var n=goodsNameOf(x);if(!n)return;
-      if(!map[n]){map[n]={name:n,limit:null,floor:null,count:0,productId:rowProductId(x)};order.push(n)}
-      map[n].count++;
+    var rows=rowsOf(j);
+    var tot=Number(j.total!=null?j.total:(j.data&&j.data.total));if(tot>0)serverTotal=tot;
+    if(!rows.length){lastMsg=(j&&j.msg)||'';if(page===1)log('选藏品市场列表无数据 '+JSON.stringify(j).slice(0,250));break}
+    if(page===1){firstPageSize=rows.length;log('选藏品市场列表 第1页'+rows.length+'条 total='+(serverTotal||'未知')+' 字段样例 '+JSON.stringify(rows[0]).slice(0,300))}
+    var fresh=0;
+    rows.forEach(function(x){
+      var rid=x.id!=null?String(x.id):null;
+      if(rid&&seenIds[rid])return; /* 整页重复（分页参数被忽略）时不重复计数 */
+      if(rid)seenIds[rid]=1;
+      fresh++;totalRows++;
+      var n=goodsNameOf(x);if(!n)return;
+      var pid=rowProductId(x),key=pid!=null?('p'+pid):('n'+normName(n));
+      if(!map[key]){map[key]={name:n,limit:null,floor:null,count:0,productId:pid};order.push(key)}
+      /* 聚合行自带挂单数时用它，否则按挂单行计数 */
+      var cnt=firstPrice(x,['listingCount','marketCount','saleCount','sellCount','totalNum','num','count']);
+      if(cnt!=null&&cnt>map[key].count)map[key].count=cnt;else if(cnt==null)map[key].count++;
       var lim=goodsLimit(x),fl=goodsFloor(x);
-      if(lim!=null&&(map[n].limit==null||lim<map[n].limit))map[n].limit=lim;
-      if(fl!=null&&(map[n].floor==null||fl<map[n].floor))map[n].floor=fl;
+      if(lim!=null&&(map[key].limit==null||lim<map[key].limit))map[key].limit=lim;
+      if(fl!=null&&(map[key].floor==null||fl<map[key].floor))map[key].floor=fl;
     });
-    if(rows.length<100)break;
+    log('选藏品第'+page+'页 '+rows.length+'条 累计'+totalRows+'/'+(serverTotal||'?')+' 藏品'+order.length+'种');
+    if(!fresh)break; /* 分页没生效，整页都是已见行，停 */
+    if(serverTotal&&totalRows>=serverTotal)break;
+    if(!serverTotal&&rows.length<firstPageSize)break; /* 无total：不足一整页即末页 */
   }
   if(!order.length)throw new Error(lastMsg||'市场列表为空，确认账号已登录后点刷新');
   marketGoods=order.map(function(n){return map[n]});marketGoodsAt=Date.now();
