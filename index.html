@@ -354,11 +354,19 @@ async function payOrder(acc,info,payMethod){
   else{info.note='支付失败 '+(j.msg||'');await pushCard(acc,info,null)}
 }
 async function grab(acc,name,maxPrice,count,mode){mode=mode||$('grabMode').value;
+  var attempts=0,bought=0,inFlight=0,lastFloor=null,phase='准备中',done=false;
+  var heartbeat=setInterval(function(){
+    if(!state.running||done){clearInterval(heartbeat);return}
+    log(mask(acc.phone)+' 心跳 '+(mode==='quick'?'快捷下单':'批量下单')+' '+phase+' 尝试'+attempts+'次 地板'+(lastFloor||'未查到')+' 最高价'+maxPrice+' 已买'+bought+'/'+count+(inFlight?' 在途'+inFlight:''));
+  },5000);
+  try{
   if(!acc.token)await login(acc);if(!acc.token)return;
   var prod=await findProduct(acc,name);if(!prod){log(mask(acc.phone)+' 未找到藏品 '+name);return}
+  lastFloor=rowPrice(prod);
   var productId=rowProductId(prod)||prod.id;var payMethod=await payTypes(acc);
+  phase='锁单中';
   log(mask(acc.phone)+' 开始锁单 '+(mode==='quick'?'快捷下单':'批量下单')+' '+name+' id='+productId+' 最高价'+maxPrice+' 数量'+count+' payMethod='+payMethod);
-  var done=false,bought=0,inFlight=0,lastFloorLog=0;
+  var lastFloorLog=0;
   async function worker(){
     while(state.running&&!done){
       await waitMarketCooldown();
@@ -368,16 +376,16 @@ async function grab(acc,name,maxPrice,count,mode){mode=mode||$('grabMode').value
         if(remain<=0){await sleep(grabInterval());continue}
         var j,unitPrice=Number(maxPrice);
         if(mode==='quick'){
-          var fl=await floorPrice(acc,productId,name);
+          var fl=await floorPrice(acc,productId,name);lastFloor=fl;
           if(!fl||(Number(maxPrice)>0&&fl>Number(maxPrice))){if(Date.now()-lastFloorLog>5000){lastFloorLog=Date.now();log(mask(acc.phone)+' 快捷等待 地板'+(fl||'无挂单')+' 最高价'+maxPrice)}await sleep(grabInterval());continue}
           unitPrice=fl;qtyOnce=1;
           if(bought+inFlight>=Number(count)){await sleep(grabInterval());continue}
           inFlight+=qtyOnce;reserved=true;
-          try{j=await api(acc,'POST','order/app/order/submit',{captchaRandstr:'',captchaTicket:'',payMethod:payMethod,marketProductId:productId,count:1,type:3,hasQuick:true})}finally{inFlight-=qtyOnce;reserved=false}
+          attempts++;try{j=await api(acc,'POST','order/app/order/submit',{captchaRandstr:'',captchaTicket:'',payMethod:payMethod,marketProductId:productId,count:1,type:3,hasQuick:true})}finally{inFlight-=qtyOnce;reserved=false}
         }else{
           qtyOnce=Math.min(10,remain);
           inFlight+=qtyOnce;reserved=true;
-          try{j=await api(acc,'POST','order/app/order/batchSubmit',{captchaRandstr:'',captchaTicket:'',payMethod:payMethod,productId:productId,hasAuto:true,maxPrice:Number(maxPrice),count:qtyOnce})}finally{inFlight-=qtyOnce;reserved=false}
+          attempts++;try{j=await api(acc,'POST','order/app/order/batchSubmit',{captchaRandstr:'',captchaTicket:'',payMethod:payMethod,productId:productId,hasAuto:true,maxPrice:Number(maxPrice),count:qtyOnce})}finally{inFlight-=qtyOnce;reserved=false}
         }
         if(isOk(j)){bought+=qtyOnce;if(bought>=Number(count))done=true;setLocked(bought+'/'+count);log(mask(acc.phone)+' 锁单成功 已买'+bought+'/'+count+' '+JSON.stringify(j).slice(0,600));
           var info={name:name,price:unitPrice,qty:qtyOnce,productId:productId,payMethod:payMethod,type:mode==='quick'?'市场捡漏·快捷下单':'市场捡漏·批量下单'};
@@ -406,6 +414,7 @@ async function grab(acc,name,maxPrice,count,mode){mode=mode||$('grabMode').value
     }
   }
   await Promise.all([worker(),worker()]);
+  }finally{clearInterval(heartbeat)}
 }
 async function noticeLoop(){
   while(state.running&&$('noticeOn').checked){
